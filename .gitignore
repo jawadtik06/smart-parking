@@ -1,0 +1,27 @@
+# Artefacts de compilation (build javac)
+build/
+
+# Artefacts Maven
+target/
+*.sources
+
+# Journaux et exports generés à l'exécution
+logs/
+*.log
+*.out
+*.csv
+
+# Fichier temporaire d'extraction PDF
+out.txt
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.classpath
+*.project
+.settings/
+
+# OS
+.DS_Store
+Thumbs.db
