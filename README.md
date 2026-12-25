@@ -41,6 +41,14 @@ bash scripts/run-scenarios.sh
 
 Comptes de demonstration: `admin / admin123` (ADMIN), `user1 / user123` (USER).
 
+## Posture de securite
+
+Les communications RMI s'appuient sur JRMP sans couche TLS: les identifiants de
+connexion et le jeton de session circulent en clair sur le reseau. Cette posture
+est assumee pour un usage de demonstration sur un reseau local de confiance
+(campus/VM). Pour un deploiement reel, brancher des `RMIClientSocketFactory` /
+`RMIServerSocketFactory` basees sur SSL.
+
 ## Points cles
 
 - Agents multi-threads: simulation capteurs, emission UDP, lien TCP, simulateur de coupures.
