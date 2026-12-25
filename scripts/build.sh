@@ -33,7 +33,23 @@ for m in common server agent client scenario; do
   jar --create --file "$BUILD/jar/parking-$m.jar" -C "$BUILD/classes/$m" .
 done
 
+# Jar autonome ("fat jar") de l'application: fusion des classes de tous les
+# modules dans une archive unique. Le Main-Class ouvre l'interface Desktop;
+# les autres points d'entree restent lancables via -cp (serveur, agent, scenarios).
+FAT_CLASSES="$BUILD/classes/app"
+FAT_STAGE="$BUILD/fat-stage"
+rm -rf "$FAT_CLASSES" "$FAT_STAGE"
+mkdir -p "$FAT_CLASSES" "$FAT_STAGE"
+for m in common server agent client scenario; do
+  cp -r "$BUILD/classes/$m"/. "$FAT_CLASSES"/
+done
+printf 'Main-Class: com.parking.client.ClientMain\n' > "$FAT_STAGE/MANIFEST.MF"
+jar --create --file "$BUILD/jar/parking-app.jar" \
+    --manifest "$FAT_STAGE/MANIFEST.MF" -C "$FAT_CLASSES" .
+rm -rf "$FAT_STAGE"
+
 cp -r "$ROOT/config" "$BUILD/config"
 mkdir -p "$ROOT/logs" "$BUILD/logs"
 
 echo "--- Compilation terminee: jars dans $BUILD/jar"
+echo "    Jar executable autonome: $BUILD/jar/parking-app.jar"

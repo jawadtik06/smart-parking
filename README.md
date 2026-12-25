@@ -26,6 +26,18 @@ smart-parking/
 ```bash
 cd smart-parking
 bash scripts/build.sh          # compilation (javac) de tous les modules
+```
+
+Le build produit, dans `build/jar/`, un jar par module (`parking-common.jar`,
+`parking-server.jar`, ...) et un jar executable autonome regroupant tous les
+modules: `parking-app.jar`.
+
+```bash
+java -jar build/jar/parking-app.jar                     # client Desktop (localhost:1099)
+java -jar build/jar/parking-app.jar mon-hote 1109        # client vers un serveur distant
+java -cp build/jar/parking-app.jar com.parking.server.ServerMain config/server.properties
+java -cp build/jar/parking-app.jar com.parking.agent.ParkingAgent config/agent-01.properties
+java -cp build/jar/parking-app.jar com.parking.scenario.ScenarioTest localhost 1099
 bash scripts/start-server.sh    # terminal 1: serveur central (UDP 6000, TCP 6001, RMI 1099)
 bash scripts/start-agent.sh config/agent-01.properties   # terminal 2
 bash scripts/start-agent.sh config/agent-02.properties   # terminal 3
