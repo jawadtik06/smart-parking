@@ -187,7 +187,10 @@ public final class LoginDialog extends JFrame {
                     setVisible(false);
                     dispose();
                 } else {
-                    showError("Identifiants incorrects. Verifiez et reessayez.");
+                    String detail = controller.getLastLoginError();
+                    showError(detail == null || detail.isBlank()
+                            ? "Identifiants incorrects. Verifiez et reessayez."
+                            : detail);
                     passField.setText("");
                     passField.requestFocusInWindow();
                 }

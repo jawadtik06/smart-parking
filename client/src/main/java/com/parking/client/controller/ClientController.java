@@ -1,6 +1,7 @@
 package com.parking.client.controller;
 
 import com.parking.client.ServiceLocator;
+import com.parking.client.UserMessage;
 import com.parking.client.model.ClientModel;
 import com.parking.common.ParkingServiceException;
 import com.parking.common.dto.ReservationDto;
@@ -46,6 +47,7 @@ public final class ClientController {
     private final AtomicBoolean refreshRunning = new AtomicBoolean(false);
     private ParkingService service;
     private volatile String lastLoginError = "";
+    private volatile boolean lastLoginNetworkError;
     private volatile ActionNotifier notifier = (ok, msg) -> { };
     private volatile SessionExpiredHandler expiredHandler = () -> { };
 
@@ -84,17 +86,26 @@ public final class ClientController {
         return lastLoginError;
     }
 
+    /** Vrai si le dernier echec de login vient du reseau (serveur coupe). */
+    public boolean isLastLoginNetworkError() {
+        return lastLoginNetworkError;
+    }
+
     /** Authentifie l'utilisateur. Appele depuis un SwingWorker (hors EDT). */
     public boolean login(String username, char[] password) {
         try {
             UserInfo info = service.login(username, new String(password));
             java.util.Arrays.fill(password, '\0');
             lastLoginError = "";
+            lastLoginNetworkError = false;
             model.setUserInfo(info);
             refreshAll();
             return true;
         } catch (Exception e) {
-            lastLoginError = safeMessage(e);
+            // Detail technique en console uniquement; l'UI n'affiche que la traduction.
+            System.err.println("Echec de login: " + e);
+            lastLoginError = UserMessage.describe(e);
+            lastLoginNetworkError = UserMessage.isConnectivity(e);
             model.fireStatus("Echec de connexion: " + lastLoginError, false);
             return false;
         }
@@ -213,6 +224,7 @@ public final class ClientController {
                     notifyAction(true, "Export CSV realise: " + file.getAbsolutePath());
                     model.fireStatus("Export CSV realise: " + file.getAbsolutePath(), true);
                 } catch (Exception e) {
+                    System.err.println("Echec d'export CSV: " + e);
                     String msg = "Echec de l'export: " + safeMessage(e);
                     notifyAction(false, msg);
                     model.fireStatus(msg, false);
@@ -245,6 +257,8 @@ public final class ClientController {
                     message = call.call();
                     success = true;
                 } catch (Exception e) {
+                    // Detail technique reserve a la console; l'utilisateur voit une traduction.
+                    System.err.println("Echec d'action: " + e);
                     if (isSessionExpired(e)) {
                         SwingUtilities.invokeLater(() -> {
                             model.clearSession();
@@ -268,6 +282,7 @@ public final class ClientController {
     }
 
     private void handleRefreshError(Exception e) {
+        System.err.println("Echec de rafraichissement: " + e);
         // Session invalide (token perdu) ou transport RMI rompu (serveur
         // redemarre, stub devenu inutilisable): dans les deux cas la seule
         // voie de sortie correcte est une reconnexion complete.
@@ -297,11 +312,8 @@ public final class ClientController {
         SwingUtilities.invokeLater(() -> n.onAction(success, message));
     }
 
+    /** Traduit toute exception en message lisible: jamais de nom de classe ni de pile. */
     private static String safeMessage(Exception e) {
-        if (e instanceof java.rmi.RemoteException && e.getCause() != null
-                && e.getCause().getMessage() != null) {
-            return e.getCause().getMessage();
-        }
-        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return UserMessage.describe(e);
     }
 }

@@ -71,8 +71,9 @@ public final class ClientMain {
                     candidate.connect();
                     controller = candidate;
                 } catch (Exception e) {
-                    String reason = e.getMessage() == null ? e.toString() : e.getMessage();
-                    System.err.println("RMI injoignable sur " + host + ":" + port + " -> " + reason);
+                    // Trace technique complete en console, message humain dans le dialogue.
+                    System.err.println("RMI injoignable sur " + host + ":" + port + " -> " + e);
+                    final String reason = UserMessage.describe(e);
                     final String fh = host;
                     final int fp = port;
                     final String fr = reason;
