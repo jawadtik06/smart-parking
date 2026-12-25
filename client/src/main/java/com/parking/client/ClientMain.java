@@ -39,7 +39,10 @@ public final class ClientMain {
      * - les fenetres (connexion, login) sont construites et pompees sur l'EDT
      *   via invokeAndWait; la boucle de retry RMI continue hors EDT entre
      *   deux affichages;
-     * - la fenetre principale est construite sur l'EDT.
+     * - la fenetre principale est construite sur l'EDT, et le thread principal
+     *   attend la fin de session: apres expiration (token invalide ou serveur
+     *   redemarre), le cycle connexion + login + fenetre est relance depuis
+     *   le debut, ce qui re-resout le stub RMI.
      */
     private static void runOnEdt(Runnable r) {
         try {
@@ -54,50 +57,66 @@ public final class ClientMain {
         // 0. Theme Swing (sur l'EDT).
         runOnEdt(Theme::install);
 
-        // 1. Connexion au registry RMI (hors EDT, avec boucle de retry).
         String host = initialHost;
         int port = initialPort;
-        ClientController controller = null;
-        while (controller == null) {
-            ClientController candidate = new ClientController(model, host, port);
-            try {
-                candidate.connect();
-                controller = candidate;
-            } catch (Exception e) {
-                String reason = e.getMessage() == null ? e.toString() : e.getMessage();
-                System.err.println("RMI injoignable sur " + host + ":" + port + " -> " + reason);
-                final String fh = host;
-                final int fp = port;
-                final String fr = reason;
-                final ConnectionDialog[] dlg = new ConnectionDialog[1];
-                runOnEdt(() -> {
-                    dlg[0] = new ConnectionDialog(fh, fp, fr);
-                    dlg[0].showAndWait();
-                });
-                if (!dlg[0].isConfirmed()) {
-                    System.exit(0);
+
+        // Cycle connexion -> login -> session, relance tant que l'utilisateur
+        // demande une reconnexion apres expiration de session.
+        while (true) {
+            // 1. Connexion au registry RMI (hors EDT, avec boucle de retry).
+            ClientController controller = null;
+            while (controller == null) {
+                ClientController candidate = new ClientController(model, host, port);
+                try {
+                    candidate.connect();
+                    controller = candidate;
+                } catch (Exception e) {
+                    String reason = e.getMessage() == null ? e.toString() : e.getMessage();
+                    System.err.println("RMI injoignable sur " + host + ":" + port + " -> " + reason);
+                    final String fh = host;
+                    final int fp = port;
+                    final String fr = reason;
+                    final ConnectionDialog[] dlg = new ConnectionDialog[1];
+                    runOnEdt(() -> {
+                        dlg[0] = new ConnectionDialog(fh, fp, fr);
+                        dlg[0].showAndWait();
+                    });
+                    if (!dlg[0].isConfirmed()) {
+                        System.exit(0);
+                    }
+                    host = dlg[0].getHost();
+                    port = dlg[0].getPort();
                 }
-                host = dlg[0].getHost();
-                port = dlg[0].getPort();
             }
-        }
 
-        // 2. Authentification (l'appel RMI login s'execute deja dans un SwingWorker).
-        final ClientController connected = controller;
-        final LoginDialog[] login = new LoginDialog[1];
-        runOnEdt(() -> {
-            login[0] = new LoginDialog(connected);
-            login[0].showAndWait();
-        });
-        if (!login[0].isAuthenticated()) {
-            System.exit(0);
-        }
+            // 2. Authentification (l'appel RMI login s'execute deja dans un SwingWorker).
+            final ClientController connected = controller;
+            final LoginDialog[] login = new LoginDialog[1];
+            runOnEdt(() -> {
+                login[0] = new LoginDialog(connected);
+                login[0].showAndWait();
+            });
+            if (!login[0].isAuthenticated()) {
+                System.exit(0);
+            }
 
-        // 3. Fenetre principale.
-        javax.swing.SwingUtilities.invokeLater(() -> {
-            MainFrame frame = new MainFrame(connected, model);
-            frame.setVisible(true);
-            connected.refreshAll();
-        });
+            // 3. Session principale: le verrou est libere quand la fenetre se
+            //    ferme apres expiration de session (reconnexion demandee).
+            final java.util.concurrent.CountDownLatch sessionOver =
+                    new java.util.concurrent.CountDownLatch(1);
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                MainFrame frame = new MainFrame(connected, model);
+                frame.setRestartHook(sessionOver::countDown);
+                frame.setVisible(true);
+                connected.refreshAll();
+            });
+            try {
+                sessionOver.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            model.clearSession();
+        }
     }
 }

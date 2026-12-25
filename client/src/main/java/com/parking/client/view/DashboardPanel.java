@@ -255,10 +255,16 @@ public final class DashboardPanel extends JPanel implements ClientModel.Listener
             }
         }
         if (selected.getAvailablePlaces() <= 0) {
-            JOptionPane.showMessageDialog(this,
-                    "Aucune place disponible dans " + selected.getParkingId() + ".",
-                    "Parking complet", JOptionPane.WARNING_MESSAGE);
-            return;
+            // Cliche potentiellement obsolete: le serveur revalide de toute facon.
+            int retryFull = JOptionPane.showConfirmDialog(this,
+                    "Aucune place disponible dans " + selected.getParkingId()
+                            + " selon les dernieres donnees recues.\n"
+                            + "Tenter la reservation quand meme ?",
+                    "Parking complet", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (retryFull != JOptionPane.YES_OPTION) {
+                return;
+            }
         }
         int choice = JOptionPane.showConfirmDialog(this,
                 String.format("Reserver automatiquement une place dans %s (%s, %s) ?%n"

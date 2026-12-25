@@ -187,10 +187,16 @@ public final class ReservationsPanel extends JPanel implements ClientModel.Liste
             return;
         }
         if (parking.getAvailablePlaces() <= 0) {
-            JOptionPane.showMessageDialog(this,
-                    "Aucune place disponible dans " + parking.getParkingId() + ".",
-                    "Parking complet", JOptionPane.WARNING_MESSAGE);
-            return;
+            // Cliche potentiellement obsolete: le serveur reste l'autorite finale.
+            int retryFull = JOptionPane.showConfirmDialog(this,
+                    "Aucune place disponible dans " + parking.getParkingId()
+                            + " selon les dernieres donnees recues.\n"
+                            + "Tenter la reservation quand meme ?",
+                    "Parking complet", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (retryFull != JOptionPane.YES_OPTION) {
+                return;
+            }
         }
         controller.reserve(parking.getParkingId());
     }

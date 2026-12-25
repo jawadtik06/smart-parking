@@ -268,7 +268,10 @@ public final class ClientController {
     }
 
     private void handleRefreshError(Exception e) {
-        if (isSessionExpired(e)) {
+        // Session invalide (token perdu) ou transport RMI rompu (serveur
+        // redemarre, stub devenu inutilisable): dans les deux cas la seule
+        // voie de sortie correcte est une reconnexion complete.
+        if (isSessionExpired(e) || e instanceof java.rmi.RemoteException) {
             SwingUtilities.invokeLater(() -> {
                 model.clearSession();
                 expiredHandler.onSessionExpired();

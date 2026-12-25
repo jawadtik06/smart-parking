@@ -17,8 +17,9 @@ import java.awt.Font;
 
 /**
  * Fenetre principale: bandeau d'identite, onglets, barre d'etat.
- * Gere egalement l'expiration de session: si le token devient invalide
- * (serveur redemarrage, timeout), un dialogue invite a quitter proprement.
+ * Gere egalement l'expiration de session (token invalide ou serveur
+ * redemarre): un dialogue propose alors une reconnexion complete, qui
+ * ferme la fenetre et relance le cycle connexion + authentification.
  */
 public final class MainFrame extends JFrame implements ClientModel.Listener {
 
@@ -26,6 +27,8 @@ public final class MainFrame extends JFrame implements ClientModel.Listener {
     private final JLabel userLabel = new JLabel(" ");
     private final JLabel connectionLabel = Theme.statusDotLabel("Synchronisation...", Theme.WARNING);
     private final JLabel statusBar = new JLabel(" ");
+    private transient Timer refreshTimer;
+    private volatile transient Runnable restartHook;
     private boolean sessionExpiredDialogShown = false;
 
     public MainFrame(ClientController controller, ClientModel model) {
@@ -56,25 +59,45 @@ public final class MainFrame extends JFrame implements ClientModel.Listener {
             }
         });
 
-        // Session expiree: afficher un message et laisser l'utilisateur quitter
+        // Session expiree ou serveur perdu: proposer une reconnexion complete
+        // (le hook fourni par ClientMain ferme la fenetre et relance le cycle
+        // connexion + login, ce qui re-resout le stub RMI et le jeton).
         controller.setSessionExpiredHandler(() -> {
-            if (!sessionExpiredDialogShown) {
-                sessionExpiredDialogShown = true;
-                JOptionPane.showMessageDialog(this,
-                        "Votre session a expire (le serveur a peut-etre ete redemarree).\n"
-                        + "Relancez l'application pour vous reconnecter.",
-                        "Session expiree", JOptionPane.WARNING_MESSAGE);
+            if (sessionExpiredDialogShown) {
+                return;
+            }
+            sessionExpiredDialogShown = true;
+            int choice = JOptionPane.showConfirmDialog(this,
+                    "Votre session a expire (token invalide ou serveur redemarre).\n"
+                            + "Se reconnecter maintenant ?",
+                    "Session expiree", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) {
+                System.exit(0);
+            }
+            if (refreshTimer != null) {
+                refreshTimer.stop();
+            }
+            dispose();
+            Runnable hook = restartHook;
+            if (hook != null) {
+                hook.run();
             }
         });
 
         model.addListener(this);
-        Timer refreshTimer = new Timer(4000, e -> controller.refreshAll());
+        refreshTimer = new Timer(4000, e -> controller.refreshAll());
         refreshTimer.setInitialDelay(4000);
         refreshTimer.start();
 
         setMinimumSize(new Dimension(1024, 680));
         setSize(1200, 780);
         setLocationRelativeTo(null);
+    }
+
+    /** Hook appele apres fermeture de la fenetre pour relancer une session. */
+    public void setRestartHook(Runnable hook) {
+        this.restartHook = hook;
     }
 
     private JPanel buildHeader() {
