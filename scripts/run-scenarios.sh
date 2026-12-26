@@ -14,8 +14,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Classpath: jar autonome Maven (mvn clean package) ou build javac (build.sh).
+APP_JAR="app/target/parking-app.jar"
+if [ -f "$APP_JAR" ]; then
+  CP="$APP_JAR"
+else
+  CP="build/classes/common:build/classes/server:build/classes/agent:build/classes/scenario"
+fi
+
 echo "=== Demarrage du serveur de test (UDP 6100 / TCP 6101 / RMI 1109)"
-java -cp build/classes/common:build/classes/server com.parking.server.ServerMain config/server-scenario.properties \
+java -cp "$CP" com.parking.server.ServerMain config/server-scenario.properties \
   > logs/server-scenario.out 2>&1 &
 PIDS+=($!)
 
@@ -23,7 +31,7 @@ sleep 2
 
 for cfg in config/agent-scenario-01.properties config/agent-scenario-02.properties config/agent-scenario-03.properties; do
   echo "=== Demarrage de l'agent $cfg"
-  java -cp build/classes/common:build/classes/agent com.parking.agent.ParkingAgent "$cfg" \
+  java -cp "$CP" com.parking.agent.ParkingAgent "$cfg" \
     > "logs/agent-$(basename "$cfg" .properties).out" 2>&1 &
   PIDS+=($!)
 done
@@ -31,7 +39,7 @@ done
 sleep 8
 
 echo "=== Execution du client de scenarios RMI"
-java -cp build/classes/common:build/classes/scenario com.parking.scenario.ScenarioTest localhost 1109
+java -cp "$CP" com.parking.scenario.ScenarioTest localhost 1109
 STATUS=$?
 
 echo "=== Journaux: logs/server-scenario.out, logs/agent-agent-scenario-0*.out, logs/history-scenario.log"

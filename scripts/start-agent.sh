@@ -4,4 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG="${1:?Usage: start-agent.sh <fichier-configuration.properties>}"
-java -cp build/classes/common:build/classes/agent com.parking.agent.ParkingAgent "$CONFIG"
+
+APP_JAR="app/target/parking-app.jar"
+if [ -f "$APP_JAR" ]; then
+  CP="$APP_JAR"
+else
+  CP="build/classes/common:build/classes/agent"
+fi
+
+exec java -cp "$CP" com.parking.agent.ParkingAgent "$CONFIG"

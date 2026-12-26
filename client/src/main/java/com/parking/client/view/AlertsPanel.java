@@ -5,7 +5,7 @@ import com.parking.client.model.ClientModel;
 import com.parking.common.dto.AlertDto;
 
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListCellRenderer;                                                                  
 import javax.swing.DefaultListModel;
 import javax.swing.JLabel;
 import javax.swing.JList;

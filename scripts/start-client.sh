@@ -5,6 +5,13 @@ cd "$(dirname "$0")/.."
 HOST="${1:-localhost}"
 PORT="${2:-1099}"
 
+APP_JAR="app/target/parking-app.jar"
+if [ -f "$APP_JAR" ]; then
+  CP="$APP_JAR"
+else
+  CP="build/classes/common:build/classes/client"
+fi
+
 # WSL/WSLg: forcer XWayland (evite le rendu blanc de Swing sous Wayland natif)
 export DISPLAY="${DISPLAY:-:0}"
 unset WAYLAND_DISPLAY
@@ -16,5 +23,5 @@ exec java \
   -Dsun.java2d.xrender=false \
   -Dawt.useSystemAAFontSettings=on \
   -Dswing.aatext=true \
-  -cp build/classes/common:build/classes/client \
+  -cp "$CP" \
   com.parking.client.ClientMain "$HOST" "$PORT"

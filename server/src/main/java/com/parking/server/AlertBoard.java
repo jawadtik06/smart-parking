@@ -20,6 +20,17 @@ public final class AlertBoard {
     private final Deque<AlertDto> alerts = new ArrayDeque<>();
 
     public synchronized void raise(String type, String parkingId, String message) {
+        // Correctif documente: ne pas empiler une deuxieme alerte active du meme
+        // type pour un meme parking (l'evenement TCP FULL et l'evaluation de
+        // l'etat produisaient deux alertes PARKING_FULL, dont une seule etait
+        // fermee par resolve()). Les comparaisons sont sures pour les champs
+        // absents (alertes informatives sans type ni parking).
+        for (AlertDto a : alerts) {
+            if (a.isActive() && java.util.Objects.equals(a.getAlertType(), type)
+                    && java.util.Objects.equals(a.getParkingId(), parkingId)) {
+                return;
+            }
+        }
         add(type, parkingId, message, true);
     }
 
@@ -34,7 +45,8 @@ public final class AlertBoard {
         Iterator<AlertDto> it = alerts.descendingIterator();
         while (it.hasNext()) {
             AlertDto a = it.next();
-            if (a.getAlertType().equals(type) && a.getParkingId().equals(parkingId) && a.isActive()) {
+            if (java.util.Objects.equals(a.getAlertType(), type)
+                    && java.util.Objects.equals(a.getParkingId(), parkingId) && a.isActive()) {
                 a.setActive(false);
                 return;
             }

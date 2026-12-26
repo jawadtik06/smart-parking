@@ -43,6 +43,12 @@ public final class UserStore {
     }
 
     public UserInfo login(String username, String password) throws ParkingServiceException {
+        // ConcurrentHashMap refuse les cles nulles: sans ce controle, un appel
+        // RMI avec un identifiant absent levait une NullPointerException au
+        // lieu d'un refus metier propre.
+        if (username == null || password == null || username.isBlank() || password.isBlank()) {
+            throw new ParkingServiceException("Identifiants invalides.");
+        }
         String[] creds = users.get(username);
         if (creds == null || !creds[0].equals(sha256(password))) {
             throw new ParkingServiceException("Identifiants invalides.");
@@ -53,6 +59,9 @@ public final class UserStore {
     }
 
     public String requireValidToken(String token) throws ParkingServiceException {
+        if (token == null || token.isBlank()) {
+            throw new ParkingServiceException("Session invalide ou expiree.");
+        }
         String username = tokens.get(token);
         if (username == null) {
             throw new ParkingServiceException("Session invalide ou expiree.");

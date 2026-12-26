@@ -162,6 +162,10 @@ public final class ParkingRegistry {
             throws ParkingServiceException {
         ParkingRecord rec = requireParking(parkingId);
         synchronized (rec) {
+            if (!rec.online) {
+                throw new ParkingServiceException(
+                        "Parking " + parkingId + " indisponible: agent hors ligne");
+            }
             String target = placeId;
             if (target == null) {
                 target = firstFreePlace(rec);
@@ -187,10 +191,16 @@ public final class ParkingRegistry {
         }
     }
 
-    public void cancelReservation(String username, String reservationId) throws ParkingServiceException {
+    /**
+     * Annule une reservation active. Seul le proprietaire de la reservation ou
+     * un administrateur peut l'annuler (controle documente au chapitre Bilan).
+     */
+    public void cancelReservation(String username, boolean admin, String reservationId)
+            throws ParkingServiceException {
         Reservation r = requireReservation(reservationId);
         ParkingRecord rec = requireParking(r.parkingId);
         synchronized (rec) {
+            requireOwner(r, username, admin);
             if (!Reservation.STATUS_ACTIVE.equals(r.status)) {
                 throw new ParkingServiceException("Seule une reservation active peut etre annulee (" + r.status + ")");
             }
@@ -201,10 +211,13 @@ public final class ParkingRegistry {
         }
     }
 
-    public void confirmArrival(String username, String reservationId) throws ParkingServiceException {
+    /** Confirme l'arrivee du vehicule; proprietaire ou administrateur uniquement. */
+    public void confirmArrival(String username, boolean admin, String reservationId)
+            throws ParkingServiceException {
         Reservation r = requireReservation(reservationId);
         ParkingRecord rec = requireParking(r.parkingId);
         synchronized (rec) {
+            requireOwner(r, username, admin);
             if (!Reservation.STATUS_ACTIVE.equals(r.status)) {
                 throw new ParkingServiceException("Reservation " + r.id + " non active (" + r.status + ")");
             }
@@ -216,10 +229,13 @@ public final class ParkingRegistry {
         }
     }
 
-    public void releasePlace(String username, String reservationId) throws ParkingServiceException {
+    /** Libere la place au depart du vehicule; proprietaire ou administrateur uniquement. */
+    public void releasePlace(String username, boolean admin, String reservationId)
+            throws ParkingServiceException {
         Reservation r = requireReservation(reservationId);
         ParkingRecord rec = requireParking(r.parkingId);
         synchronized (rec) {
+            requireOwner(r, username, admin);
             if (!Reservation.STATUS_IN_USE.equals(r.status)) {
                 throw new ParkingServiceException("La place ne peut etre liberee qu'apres l'arrivee (" + r.status + ")");
             }
@@ -228,6 +244,18 @@ public final class ParkingRegistry {
             sendCommand(rec, Protocol.CMD_FREE_PLACE, r.placeId);
             history.add("DEPARTURE", r.parkingId, username, "Place " + r.placeId + " liberee, reservation terminee");
             evaluateAlerts(rec);
+        }
+    }
+
+    /**
+     * Refuse l'operation si l'appelant n'est ni le proprietaire de la
+     * reservation ni un administrateur (corrige le defaut ou user1 pouvait
+     * annuler une reservation d'admin par RMI).
+     */
+    private static void requireOwner(Reservation r, String username, boolean admin)
+            throws ParkingServiceException {
+        if (!admin && !r.username.equals(username)) {
+            throw new ParkingServiceException("Cette reservation ne vous appartient pas.");
         }
     }
 

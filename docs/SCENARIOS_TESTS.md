@@ -1,7 +1,19 @@
 # Scenarios de tests et de demonstration
 
-Deux modes: la campagne automatisee `scripts/run-scenarios.sh` (verifiee, 23/23 reussites)
-et la demonstration manuelle depuis l'interface Swing.
+Trois niveaux: la suite unitaire JUnit 5 (`mvn clean test`, 110 tests), la campagne
+automatisee `scripts/run-scenarios.sh` (12 scenarios RMI de bout en bout) et la
+demonstration manuelle depuis l'interface Swing.
+
+## 0. Suite unitaire JUnit 5 (`mvn clean test`)
+
+La suite couvre chaque module sans reseau: parseur JSON et protocole (`common`),
+coeur metier du serveur (etats UDP, reservations concurrentes, droits de proprietaire,
+alertes sans doublon, historique borne, utilisateurs et jetons), threads reeels UDP/TCP
+des deux cotes (dont la reconnexion TCP de l'agent apres fermeture cote serveur et la
+conservation des evenements pendant une coupure simulee), etat local de l'agent, modele
+et controleur MVC du client (service RMI factice, expiration de session) ainsi que le
+localisateur RMI du module scenario. Le detail par module figure dans
+`docs/GUIDE_INSTALLATION_UTILISATION.md` (section 2.1).
 
 ## 1. Campagne automatisee (client de test RMI)
 

@@ -10,4 +10,6 @@
   </parent>
   <artifactId>parking-common</artifactId>
   <packaging>jar</packaging>
+  <name>Smart Parking :: common</name>
+  <description>Modele partage: DTO serialisables, interface RMI, protocole, utilitaire JSON.</description>
 </project>

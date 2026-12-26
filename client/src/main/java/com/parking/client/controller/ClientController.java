@@ -62,6 +62,17 @@ public final class ClientController {
         this.port = port;
     }
 
+    /**
+     * Constructeur reserve aux tests unitaires: le service est injecte
+     * directement, sans resolution RMI ni reseau.
+     */
+    ClientController(ClientModel model, ParkingService service) {
+        this.model = model;
+        this.host = "localhost";
+        this.port = 1099;
+        this.service = service;
+    }
+
     public ClientModel getModel() {
         return model;
     }

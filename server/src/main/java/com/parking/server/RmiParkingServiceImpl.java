@@ -76,27 +76,33 @@ public final class RmiParkingServiceImpl extends UnicastRemoteObject implements 
     public void cancelReservation(String token, String reservationId)
             throws RemoteException, ParkingServiceException {
         String username = users.requireValidToken(token);
-        registry.cancelReservation(username, reservationId);
+        registry.cancelReservation(username, isAdmin(username), reservationId);
     }
 
     @Override
     public void confirmArrival(String token, String reservationId)
             throws RemoteException, ParkingServiceException {
         String username = users.requireValidToken(token);
-        registry.confirmArrival(username, reservationId);
+        registry.confirmArrival(username, isAdmin(username), reservationId);
     }
 
     @Override
     public void releasePlace(String token, String reservationId)
             throws RemoteException, ParkingServiceException {
         String username = users.requireValidToken(token);
-        registry.releasePlace(username, reservationId);
+        registry.releasePlace(username, isAdmin(username), reservationId);
     }
 
     @Override
     public List<ReservationDto> getReservations(String token) throws RemoteException, ParkingServiceException {
         String username = users.requireValidToken(token);
-        return registry.reservationDtos(username, UserInfo.ROLE_ADMIN.equals(users.roleOf(username)));
+        return registry.reservationDtos(username, isAdmin(username));
+    }
+
+    /** Le role accompagne le nom d'utilisateur: les operations sur une reservation
+     *  exigent le proprietaire ou un administrateur (voir ParkingRegistry). */
+    private boolean isAdmin(String username) {
+        return UserInfo.ROLE_ADMIN.equals(users.roleOf(username));
     }
 
     @Override

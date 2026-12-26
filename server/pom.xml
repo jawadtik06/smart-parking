@@ -10,11 +10,27 @@
   </parent>
   <artifactId>parking-server</artifactId>
   <packaging>jar</packaging>
+  <name>Smart Parking :: server</name>
+  <description>Serveur central: UDP, TCP multi-agents, registre, reservations, alertes, historique, RMI.</description>
   <dependencies>
     <dependency>
       <groupId>com.parking</groupId>
       <artifactId>parking-common</artifactId>
-      <version>1.0.0</version>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.parking.server.ServerMain</mainClass>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

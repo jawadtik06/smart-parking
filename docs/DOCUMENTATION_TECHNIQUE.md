@@ -58,6 +58,9 @@ Repartition des responsabilites:
   automatiques des services RMI (reservation concurrente, alertes, inactivite, CSV).
 - **Module commun** (`module common`): DTO serialisables, interface distante `ParkingService`,
   constantes de protocole, utilitaire JSON (ecriture et lecture complet, sans bibliotheque).
+- **Module d'agregation** (`module app`): archive Maven executable autonome
+  `app/target/parking-app.jar` fusionnant les cinq modules (equivalent du fat jar du
+  script javac); le build Maven produit aussi un jar par module.
 
 ## 2. Diagramme de cas d'utilisation
 
@@ -146,9 +149,9 @@ classDiagram
         +applyAgentMessage(Map)
         +applyAgentEvent(Map, link)
         +reserve(user, parkingId, placeId) ReservationDto
-        +cancelReservation(user, id)
-        +confirmArrival(user, id)
-        +releasePlace(user, id)
+        +cancelReservation(user, admin, id)
+        +confirmArrival(user, admin, id)
+        +releasePlace(user, admin, id)
         +search(q, city, onlyAvailable)
         +detectInactiveAgents()
         +statisticsCsv() String
@@ -328,12 +331,17 @@ commandes ont ete perdues pendant une coupure.
 
 - Agent: `TcpEventLink` maintient une connexion persistante; il s'identifie par
   `REGISTER`, consomme une `BlockingQueue` d'evenements produite par le thread de
-  simulation, et un thread lecteur dedite applique les commandes `CMD`.
+  simulation, et un thread lecteur dedie applique les commandes `CMD`. La fermeture du
+  canal par le serveur (redemarrage) est detectee par la mort du thread lecteur et par
+  `PrintWriter.checkError()`: l'agent referme alors la socket, se reconnecte et renvoie
+  `REGISTER`, ce qui declenche un `SYNC` de resynchronisation. Les evenements produits
+  pendant une coupure simulee restent dans la file et sont transmis au retablissement.
 - Serveur: `TcpAcceptorThread` accepte les connexions dans une boucle et cree un
   `TcpAgentHandler` par agent (thread dedie): plusieurs agents simultanes sont pris en
   charge. Le `PrintWriter` de la connexion sert de canal retour pour les commandes de
   reservation; il est memorise dans le `ParkingRecord`.
-- Reconnexion: en cas de coupure, l'agent retente la connexion toutes les 3 s.
+- Reconnexion: si la connexion initiale echoue ou si le lien meurt, l'agent retente la
+  connexion toutes les 3 s (300 ms apres une fermeture detectee) et se reenregistre.
 - Choix justifie: les evenements (occupation complete, liberation, anomalie, maintenance)
   et les commandes de reservation ne doivent pas etre perdus; TCP apporte la fiabilite,
   l'ordonnancement et un canal bidirectionnel.
@@ -483,7 +491,9 @@ sequenceDiagram
   conserve les places gerees par reservation (`managed`). Les disponibilites sont
   recalculees comme `total - occupees - reservees`.
 - La reservation suit le cycle `ACTIVE -> IN_USE -> COMPLETED` (arrivee puis depart) ou
-  `ACTIVE -> CANCELLED` (annulation).
+  `ACTIVE -> CANCELLED` (annulation). Annulation, confirmation d'arrivee et liberation
+  exigent le proprietaire de la reservation ou un administrateur; une reservation est
+  refusee dans un parking dont l'agent est `OFFLINE`.
 
 ## 9. Alertes, historique, statistiques
 
@@ -491,7 +501,8 @@ sequenceDiagram
   demonstration, 70% en test), une alerte `OCCUPANCY_THRESHOLD` est activee puis
   automatiquement resolue quand le taux repasse sous le seuil.
 - Parking complet: alerte `PARKING_FULL` lors de l'evenement TCP `FULL` ou du calcul
-  serveur, resolue a la liberation.
+  serveur, resolue a la liberation. Une seule alerte active par type et par parking
+  existe a la fois (`AlertBoard.raise` ignore les doublons actifs).
 - Agent indisponible: alerte `AGENT_OFFLINE` au depassement du timeout, resolue au retour
   des messages.
 - Anomalies capteur: alerte `ANOMALY` expiree apres 60 s.
@@ -503,9 +514,12 @@ sequenceDiagram
 ## 10. Securite et roles
 
 - Mots de passe stockes en SHA-256 dans `config/users.properties` avec le role
-  (`admin=hash:ADMIN`, `user1=hash:USER`).
+  (`admin=hash:ADMIN`, `user1=hash:USER`). Les identifiants et jetons nuls ou vides sont
+  refuses par une erreur metier (jamais par une exception technique).
 - Chaque appel RMI exige un jeton de session delivre par `login`; les exports CSV exigent
-  le role ADMIN; un utilisateur ne consulte que ses propres reservations.
+  le role ADMIN; un utilisateur ne consulte que ses propres reservations et ne peut
+  annuler, confirmer ou liberer que les siennes (un administrateur reste habilite sur
+  toutes).
 - Le jeton est un UUID conserve cote serveur dans une table concurrente.
 
 ## 11. Choix techniques assumes
@@ -523,7 +537,20 @@ sequenceDiagram
 
 ## 12. Limites connues
 
-- Persistances en fichier plat (historique, utilisateurs) volontairement simples.
+- Persistances en fichier plat (historique, utilisateurs) volontairement simples; les
+  reservations restent en memoire et disparaissent a l'arret du serveur.
 - Jetons sans expiration automatique (deconnexion = fermeture du client).
-- L'interface Swing interroge par rafraichissement periodique (2 s); une extension
+- Apres le redemarrage d'un agent, le `SYNC` presente localement les places occupees par
+  reservation comme reservees dans l'etat de l'agent; le serveur conserve l'etat correct.
+- RMI sans TLS et hachages de mots de passe non sales (reseau local de confiance).
+- Pas d'ecran de gestion des comptes.
+- L'interface Swing interroge par rafraichissement periodique (4 s); une extension
   naturelle est une notification poussee (RMI callbacks ou WebSocket).
+
+## 13. Build, tests et verification
+
+- Build Maven multi-modules: `mvn clean test` (suite unitaire JUnit 5, 110 tests) puis
+  `mvn clean package` (jars par module et jar autonome `app/target/parking-app.jar`).
+- Chemin hors ligne conserve: `scripts/build.sh` (javac, `build/jar/`).
+- Campagne RMI de bout en bout: `scripts/run-scenarios.sh` (23 verifications, 0 echec),
+  executee avec le jar Maven `parking-app.jar`.

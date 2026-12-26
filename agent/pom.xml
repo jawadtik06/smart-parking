@@ -10,11 +10,27 @@
   </parent>
   <artifactId>parking-agent</artifactId>
   <packaging>jar</packaging>
+  <name>Smart Parking :: agent</name>
+  <description>Agent par parking: simulation capteurs, emission UDP, lien TCP, coupures simulees.</description>
   <dependencies>
     <dependency>
       <groupId>com.parking</groupId>
       <artifactId>parking-common</artifactId>
-      <version>1.0.0</version>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>com.parking.agent.ParkingAgent</mainClass>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

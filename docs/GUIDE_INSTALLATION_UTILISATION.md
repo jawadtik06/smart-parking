@@ -7,18 +7,41 @@
 - Aucune bibliotheque externe: le projet n'utilise que le JDK (y compris Swing et RMI).
 - Un environnement graphique est necessaire pour l'interface Desktop Swing (option 1 retenue).
 
-## 2. Compilation
+## 2. Compilation et tests
+
+Chemin principal: **Apache Maven** (JDK 21 requis).
 
 ```bash
 cd smart-parking
+mvn clean test      # compilation + suite unitaire JUnit 5 (110 tests)
+mvn clean package   # tests + jars par module + jar autonome app/target/parking-app.jar
+```
+
+Le build Maven produit un jar par module (`common/target/parking-common-1.0.0.jar`, etc.)
+et l'archive executable autonome `app/target/parking-app.jar` (module d'agregation `app`,
+classe principale `com.parking.client.ClientMain`; serveur, agents et client de scenarios
+restent lancables via `-cp app/target/parking-app.jar <classe principale>`).
+
+Chemin sans reseau (javac uniquement, aucun plugin a telecharger):
+
+```bash
 bash scripts/build.sh
 ```
 
-Le script compile les modules dans l'ordre `common -> server -> agent -> client -> scenario`,
-produit les classes dans `build/classes/<module>` et les archives `build/jar/parking-<module>.jar`.
-Les `pom.xml` multi-modules sont egalement fournis pour un environnement disposant du reseau
-(`mvn -DskipTests package`); sur une machine hors ligne, `scripts/build.sh` (javac, aucune
-dependance) est la voie de compilation supportee et verifiee.
+Ce script compile les modules dans l'ordre `common -> server -> agent -> client -> scenario`
+et produit les classes dans `build/classes/<module>` ainsi que les archives
+`build/jar/parking-<module>.jar` et `build/jar/parking-app.jar`. Les scripts de lancement
+priviligient `app/target/parking-app.jar` et retombent sur ces classes sinon.
+
+### 2.1 Suite unitaire JUnit 5 (`mvn clean test`)
+
+| Module | Classes de test | Couverture |
+|---|---|---|
+| `common` | `JsonTest`, `ProtocolTest` | parseur/serialiseur JSON (echappements, tableaux, erreurs), constantes de protocole, contrat RMI (exceptions declarees), DTO serialisables |
+| `server` | `ParkingRegistryTest`, `RmiParkingServiceImplTest`, `AlertBoardTest`, `HistoryLogTest`, `UserStoreTest`, `ServerNetworkTest` | enregistrement et etats UDP, cycle de vie des reservations, verrou par parking (8 reservations concurrentes, place contestee), droits de proprietaire/administrateur, refus des parkings hors ligne, alertes de seuil/complet sans doublon, historique borne a 5000 entrees + CSV, jetons et roles, threads UDP et TCP reeles (trames invalides ignorees, SYNC renvoye) |
+| `agent` | `AgentStateTest`, `AgentConfigTest`, `TcpEventLinkTest`, `AgentThreadsTest` | places et commandes serveur, trame d'etat UDP, evenements FULL/AVAILABLE, chargement de configuration, lien TCP avec REGISTER puis **reconnexion automatique apres fermeture cote serveur**, evenements conserves pendant une coupure, emission UDP suspendue pendant une coupure, message BYE |
+| `client` | `ClientControllerTest`, `ClientModelTest`, `UserMessageTest`, `ReservationsPanelNormalizeTest` | controleur MVC avec service RMI factice (login, filtres memorises, actions, expiration de session, export CSV), modele et notifications sur l'EDT, traduction des erreurs reseau, normalisation des saisies de place |
+| `scenario` | `ServiceStubTest` | echec explicite du localisateur RMI hors serveur |
 
 ## 3. Configuration
 
@@ -78,13 +101,16 @@ arrivees, departs, annulations, alertes. Export CSV de l'historique et des stati
 Onglet **Alertes**: alertes actives (seuil d'occupation, parking complet, agent
 indisponible, anomalie capteur).
 
-L'interface se rafraichit automatiquement toutes les 2 secondes (javax.swing.Timer +
+L'interface se rafraichit automatiquement toutes les 4 secondes (javax.swing.Timer +
 appels RMI executes hors du thread EDT via SwingWorker).
 
 ## 6. Campagne de tests automatisee
 
+Deux niveaux de verification:
+
 ```bash
-bash scripts/run-scenarios.sh
+mvn clean test                 # suite unitaire JUnit 5 (110 tests, see section 2.1)
+bash scripts/run-scenarios.sh  # campagne RMI de bout en bout, serveur dedie 6100/6101/1109
 ```
 
 Le script demarre un serveur dedie (ports UDP 6100 / TCP 6101 / RMI 1109, timeout

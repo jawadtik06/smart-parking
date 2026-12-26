@@ -154,7 +154,7 @@ public final class AgentState {
         return n;
     }
 
-    public int availableCount() {
+    public synchronized int availableCount() {
         return config.totalPlaces - occupiedCount() - reservedCount();
     }
 

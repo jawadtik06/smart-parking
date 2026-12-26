@@ -39,9 +39,6 @@ public final class SimulationThread extends Thread {
                 String event = state.pollEvent();
                 if (event != null) {
                     eventQueue.put(buildEventJson(event));
-                    if (Protocol.EVT_MAINTENANCE.equals(event)) {
-                        state.noteMaintenanceSent();
-                    }
                 }
                 Thread.sleep(state.config().simTickMs);
             } catch (InterruptedException e) {
