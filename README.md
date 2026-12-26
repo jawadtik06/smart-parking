@@ -52,6 +52,8 @@ les classes produites par `scripts/build.sh`.
 mvn clean package
 java -jar app/target/parking-app.jar                     # client Desktop (localhost:1099)
 java -jar app/target/parking-app.jar mon-hote 1109        # client vers un serveur distant
+# Sous WSLg, preferer le lanceur qui force XWayland et les options de rendu Swing :
+bash scripts/start-client.sh
 java -cp app/target/parking-app.jar com.parking.server.ServerMain config/server.properties
 java -cp app/target/parking-app.jar com.parking.agent.ParkingAgent config/agent-01.properties
 java -cp app/target/parking-app.jar com.parking.scenario.ScenarioTest localhost 1099

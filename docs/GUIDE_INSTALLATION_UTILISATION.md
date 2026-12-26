@@ -19,8 +19,12 @@ mvn clean package   # tests + jars par module + jar autonome app/target/parking-
 
 Le build Maven produit un jar par module (`common/target/parking-common-1.0.0.jar`, etc.)
 et l'archive executable autonome `app/target/parking-app.jar` (module d'agregation `app`,
-classe principale `com.parking.client.ClientMain`; serveur, agents et client de scenarios
-restent lancables via `-cp app/target/parking-app.jar <classe principale>`).
+classe principale `com.parking.client.ClientMain` inscrite au manifest, y compris dans le
+jar ombrage ; serveur, agents et client de scenarios restent lancables via
+`-cp app/target/parking-app.jar <classe principale>`). Ne copiez pas d'autres jars dans
+`app/target/`: la cible Maven est regeneree par `mvn clean package`. Sous WSLg, lancez le
+client via `scripts/start-client.sh`, qui applique les variables d'affichage (XWayland,
+rendu logiciel) necessaires a Swing.
 
 Chemin sans reseau (javac uniquement, aucun plugin a telecharger):
 
