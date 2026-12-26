@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Demarre l'interface Desktop Swing (RMI). Usage: start-client.sh [hote] [port-rmi]
+# Demarre l'interface Desktop Swing (RMI) depuis le jar client autonome produit
+# par Maven (app/target/parking-app.jar: modules client + common uniquement).
+# Usage: start-client.sh [hote] [port-rmi]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST="${1:-localhost}"
 PORT="${2:-1099}"
 
-APP_JAR="app/target/parking-app.jar"
-if [ -f "$APP_JAR" ]; then
-  CP="$APP_JAR"
-else
-  CP="build/classes/common:build/classes/client"
-fi
+CP="app/target/parking-app.jar"
 
 # WSL/WSLg: forcer XWayland (evite le rendu blanc de Swing sous Wayland natif)
 export DISPLAY="${DISPLAY:-:0}"

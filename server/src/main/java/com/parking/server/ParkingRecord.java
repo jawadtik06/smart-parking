@@ -72,10 +72,6 @@ public final class ParkingRecord {
         return n;
     }
 
-    int availableCount() {
-        return totalPlaces - occupiedCount() - reservedCount();
-    }
-
     double occupancyRate() {
         return totalPlaces == 0 ? 0 : (double) occupiedCount() / totalPlaces;
     }

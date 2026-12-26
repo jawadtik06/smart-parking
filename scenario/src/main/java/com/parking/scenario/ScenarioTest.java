@@ -1,7 +1,6 @@
 package com.parking.scenario;
 
 import com.parking.common.ParkingServiceException;
-import com.parking.common.dto.AlertDto;
 import com.parking.common.dto.HistoryEntryDto;
 import com.parking.common.dto.ParkingStatusDto;
 import com.parking.common.dto.ReservationDto;

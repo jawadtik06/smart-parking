@@ -1,7 +1,6 @@
 package com.parking.agent;
 
 import com.parking.common.Json;
-import com.parking.common.Protocol;
 
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;

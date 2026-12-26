@@ -9,33 +9,24 @@
 
 ## 2. Compilation et tests
 
-Chemin principal: **Apache Maven** (JDK 21 requis).
+Build principal et unique: **Apache Maven** (JDK 21 requis).
 
 ```bash
 cd smart-parking
 mvn clean test      # compilation + suite unitaire JUnit 5 (110 tests)
-mvn clean package   # tests + jars par module + jar autonome app/target/parking-app.jar
+mvn clean package   # tests + jars par module + jar client autonome app/target/parking-app.jar
 ```
 
 Le build Maven produit un jar par module (`common/target/parking-common-1.0.0.jar`, etc.)
-et l'archive executable autonome `app/target/parking-app.jar` (module d'agregation `app`,
-classe principale `com.parking.client.ClientMain` inscrite au manifest, y compris dans le
-jar ombrage ; serveur, agents et client de scenarios restent lancables via
-`-cp app/target/parking-app.jar <classe principale>`). Ne copiez pas d'autres jars dans
-`app/target/`: la cible Maven est regeneree par `mvn clean package`. Sous WSLg, lancez le
-client via `scripts/start-client.sh`, qui applique les variables d'affichage (XWayland,
-rendu logiciel) necessaires a Swing.
-
-Chemin sans reseau (javac uniquement, aucun plugin a telecharger):
-
-```bash
-bash scripts/build.sh
-```
-
-Ce script compile les modules dans l'ordre `common -> server -> agent -> client -> scenario`
-et produit les classes dans `build/classes/<module>` ainsi que les archives
-`build/jar/parking-<module>.jar` et `build/jar/parking-app.jar`. Les scripts de lancement
-priviligient `app/target/parking-app.jar` et retombent sur ces classes sinon.
+et l'archive executable autonome `app/target/parking-app.jar`. Ce jar est la
+distribution client: il ombrage uniquement les modules `client` et `common` (interface
+Swing + modele partage); le serveur, les agents et le client de scenarios n'y sont pas
+embarques. La classe principale `com.parking.client.ClientMain` est inscrite au
+manifest, y compris dans le jar ombrage; serveur, agents et client de scenarios se
+lancent depuis les classpaths Maven des modules concernes (voir section 4). Ne copiez
+pas d'autres jars dans `app/target/`: la cible Maven est regeneree par
+`mvn clean package`. Sous WSLg, lancez le client via `scripts/start-client.sh`, qui
+applique les variables d'affichage (XWayland, rendu logiciel) necessaires a Swing.
 
 ### 2.1 Suite unitaire JUnit 5 (`mvn clean test`)
 

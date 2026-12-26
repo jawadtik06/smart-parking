@@ -16,9 +16,9 @@ smart-parking/
 │                 alertes, historique, moniteur d'inactivite, publication RMI
 ├── client/       Interface Desktop Swing (MVC) consommant les services RMI
 ├── scenario/     Client Java dedie: campagne de tests automatiques des services RMI
-├── app/          Module Maven d'agregation: jar executable autonome parking-app.jar
+├── app/          Distribution client autonome: jar executable parking-app.jar (client + common)
 ├── config/       server.properties, users.properties, agent-0X.properties (+ variantes test)
-├── scripts/      build.sh, start-server.sh, start-agent.sh, start-all-agents.sh,
+├── scripts/      start-server.sh, start-agent.sh, start-all-agents.sh,
 │                 start-client.sh, run-scenarios.sh
 └── docs/         Guide d'installation/utilisation, documentation technique, scenarios de tests
 ```
@@ -37,15 +37,6 @@ utilisateurs et jetons, threads UDP/TCP reeles, couche RMI), `agent` (etat local
 commandes serveur, trame UDP, lien TCP avec reconnexion) et `client` (modele MVC,
 controleur avec service factice, traduction des erreurs, normalisation des places).
 
-Compilation sans reseau (chemin historique, javac uniquement):
-
-```bash
-bash scripts/build.sh   # produit build/jar/parking-<module>.jar et build/jar/parking-app.jar
-```
-
-Les scripts de lancement utilisent `app/target/parking-app.jar` s'il existe, sinon
-les classes produites par `scripts/build.sh`.
-
 ## Lancement de la demonstration
 
 ```bash
@@ -54,15 +45,22 @@ java -jar app/target/parking-app.jar                     # client Desktop (local
 java -jar app/target/parking-app.jar mon-hote 1109        # client vers un serveur distant
 # Sous WSLg, preferer le lanceur qui force XWayland et les options de rendu Swing :
 bash scripts/start-client.sh
-java -cp app/target/parking-app.jar com.parking.server.ServerMain config/server.properties
-java -cp app/target/parking-app.jar com.parking.agent.ParkingAgent config/agent-01.properties
-java -cp app/target/parking-app.jar com.parking.scenario.ScenarioTest localhost 1099
+
+# Serveur, agents et client de scenarios: sorties Maven des modules concernes.
+java -cp common/target/classes:server/target/classes com.parking.server.ServerMain config/server.properties
+java -cp common/target/classes:agent/target/classes com.parking.agent.ParkingAgent config/agent-01.properties
+java -cp common/target/classes:scenario/target/classes com.parking.scenario.ScenarioTest localhost 1099
 bash scripts/start-server.sh    # terminal 1: serveur central (UDP 6000, TCP 6001, RMI 1099)
 bash scripts/start-agent.sh config/agent-01.properties   # terminal 2
 bash scripts/start-agent.sh config/agent-02.properties   # terminal 3
 bash scripts/start-agent.sh config/agent-03.properties   # terminal 4 (coupures simulees)
 bash scripts/start-client.sh   # terminal 5: interface Swing (admin/admin123 ou user1/user123)
 ```
+
+Le jar `app/target/parking-app.jar` est la distribution destinee aux utilisateurs:
+il ne contient que les modules `client` et `common` (interface Swing + modele partage);
+le serveur, les agents et le client de scenarios ne sont pas embarques et se lancent
+depuis les classpaths Maven ci-dessus.
 
 ## Campagnes de tests
 

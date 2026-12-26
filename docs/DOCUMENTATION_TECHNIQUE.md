@@ -58,9 +58,11 @@ Repartition des responsabilites:
   automatiques des services RMI (reservation concurrente, alertes, inactivite, CSV).
 - **Module commun** (`module common`): DTO serialisables, interface distante `ParkingService`,
   constantes de protocole, utilitaire JSON (ecriture et lecture complet, sans bibliotheque).
-- **Module d'agregation** (`module app`): archive Maven executable autonome
-  `app/target/parking-app.jar` fusionnant les cinq modules (equivalent du fat jar du
-  script javac); le build Maven produit aussi un jar par module.
+- **Module d'agregation** (`module app`): distribution client autonome
+  `app/target/parking-app.jar`, jar executable ombrage des seuls modules `client` et
+  `common` (interface Swing + modele partage); le serveur, les agents et le client de
+  scenarios ne sont pas embarques et se lancent depuis les classpaths Maven de leurs
+  modules. Le build Maven produit aussi un jar par module.
 
 ## 2. Diagramme de cas d'utilisation
 
@@ -550,7 +552,7 @@ sequenceDiagram
 ## 13. Build, tests et verification
 
 - Build Maven multi-modules: `mvn clean test` (suite unitaire JUnit 5, 110 tests) puis
-  `mvn clean package` (jars par module et jar autonome `app/target/parking-app.jar`).
-- Chemin hors ligne conserve: `scripts/build.sh` (javac, `build/jar/`).
+  `mvn clean package` (jars par module et distribution client autonome
+  `app/target/parking-app.jar`, modules `client` + `common` uniquement).
 - Campagne RMI de bout en bout: `scripts/run-scenarios.sh` (23 verifications, 0 echec),
-  executee avec le jar Maven `parking-app.jar`.
+  executee depuis les classpaths Maven des modules serveur, agent et scenario.

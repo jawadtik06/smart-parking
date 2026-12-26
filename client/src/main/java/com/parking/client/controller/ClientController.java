@@ -13,7 +13,6 @@ import javax.swing.SwingWorker;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**

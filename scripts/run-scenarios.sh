@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Campagne de tests automatisee: demarre un serveur dedie (timeout d'inactivite court)
 # et trois agents (dont un avec coupures simulees), execute le client de test RMI
-# puis arrete proprement les processus.
+# puis arrete proprement les processus. Necessite mvn clean package au prealable.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,13 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Classpath: jar autonome Maven (mvn clean package) ou build javac (build.sh).
-APP_JAR="app/target/parking-app.jar"
-if [ -f "$APP_JAR" ]; then
-  CP="$APP_JAR"
-else
-  CP="build/classes/common:build/classes/server:build/classes/agent:build/classes/scenario"
-fi
+CP="common/target/classes:server/target/classes:agent/target/classes:scenario/target/classes"
 
 echo "=== Demarrage du serveur de test (UDP 6100 / TCP 6101 / RMI 1109)"
 java -cp "$CP" com.parking.server.ServerMain config/server-scenario.properties \
