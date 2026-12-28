@@ -52,36 +52,3 @@ DEPARTURE| PARKING_01 | admin | Place P004 liberee, reservation terminee
 AGENT_OFFLINE | PARKING_03 | SYSTEM | Agent inactif: aucun message depuis plus de 8 s
 AGENT_ONLINE  | PARKING_03 | SYSTEM | Communication retablie avec l'agent
 ```
-
-## 2. Demonstration manuelle recommandee (10 a 15 minutes)
-
-1. Compiler puis lancer le serveur (`scripts/start-server.sh`), les trois agents
-   (`start-agent.sh config/agent-0X.properties`) et l'interface (`start-client.sh`).
-2. Onglet Tableau de bord: montrer les colonnes total/occupees/reservees/disponibles, le
-   taux colore, le statut ONLINE des agents et la mise a jour automatique toutes les 2 s.
-3. Recherche: filtrer sur `PARKING_01`, sur la ville `Aeroport`, cocher
-   "Disponible uniquement" puis reinitialiser.
-4. Reservations: creer une reservation automatique sur PARKING_02, puis une reservation
-   de la place `P005`; tenter deux fois la meme place pour montrer le refus; confirmer
-   l'arrivee puis liberer la place; annuler une autre reservation.
-5. Alerte de seuil: PARKING_03 se remplit en quelques dizaines de secondes; le bandeau
-   d'alertes du tableau de bord et l'onglet Alertes affichent le depassement du seuil
-   puis le parking complet.
-6. Agent inactif: la coupure simulee de PARKING_03 (30 s) fait passer son statut OFFLINE
-   dans le tableau de bord et declenche l'alerte AGENT_OFFLINE; au retablissement le
-   statut redevient ONLINE et l'alerte est resolue.
-7. Historique et exports: consulter l'onglet Historique (registres, evenements TCP,
-   operations de reservation), puis exporter l'historique et les statistiques en CSV avec
-   le compte admin; montrer que le compte user1 ne peut pas exporter.
-8. Arret d'un agent (Ctrl+C sur PARKING_02): message BYE, passage immediat OFFLINE,
-   trace dans l'historique.
-
-## 3. Tests de robustesse complementaires
-
-- Tuer brutalement un agent (kill -9): passage OFFLINE apres le timeout (20 s en
-  demonstration) au lieu de l'arret immediat.
-- Relancer l'agent interrompu: SYNC TCP des places reservees, retour ONLINE sans perte
-  de coherence des reservations en cours.
-- Lancer plusieurs agents supplementaires (copie d'un fichier de configuration avec un
-  nouvel `agent.parkingId`) pour montrer le traitement simultane de plusieurs connexions
-  TCP cote serveur.

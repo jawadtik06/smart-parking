@@ -7,9 +7,6 @@ logs/
 *.out
 *.csv
 
-# Fichier temporaire d'extraction PDF
-out.txt
-
 # IDE
 .idea/
 *.iml
