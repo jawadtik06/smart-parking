@@ -158,6 +158,27 @@ class ParkingRegistryTest {
     }
 
     @Test
+    void retourEnLigneParEvenementTcpLeveAussiLAlerteHorsLigne() throws Exception {
+        Ctx ctx = newCtx(5);
+        Map<String, Object> bye = new LinkedHashMap<>();
+        bye.put("type", "BYE");
+        bye.put("parkingId", "PARKING_01");
+        ctx.registry.applyAgentMessage(bye);
+        assertEquals(Protocol.AGENT_OFFLINE, ctx.registry.parkingDto("PARKING_01").getAgentStatus());
+
+        // Apres une coupure, un evenement TCP peut arriver avant la premiere trame UDP.
+        applyEvent(ctx, "MAINTENANCE");
+        assertEquals(Protocol.AGENT_ONLINE, ctx.registry.parkingDto("PARKING_01").getAgentStatus());
+        assertTrue(ctx.registry.activeAlerts().stream().noneMatch(
+                a -> "AGENT_OFFLINE".equals(a.getAlertType())));
+
+        // L'etat UDP suivant ne doit pas annoncer un second retour.
+        applyState(ctx, "P001");
+        assertEquals(1, ctx.registry.recentHistory(50).stream().filter(
+                h -> "AGENT_ONLINE".equals(h.getType())).count());
+    }
+
+    @Test
     void detectionInactiviteParTimeoutPuisRetourParEtat() throws Exception {
         Ctx ctx = newCtx(5, 20, 0.8);
         // Le passage OFFLINE depend de l'horloge: on boucle borne plutot que de dormir une fois.

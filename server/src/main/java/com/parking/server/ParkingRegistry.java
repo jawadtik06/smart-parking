@@ -109,16 +109,8 @@ public final class ParkingRegistry {
         synchronized (rec) {
             rec.occupiedFromAgent.clear();
             rec.occupiedFromAgent.addAll(occupiedIds);
-            boolean wasOffline = !rec.online;
-            rec.online = true;
-            rec.lastSeenMs = System.currentTimeMillis();
             evaluateAlerts(rec);
-            if (wasOffline) {
-                alerts.resolve("AGENT_OFFLINE", rec.parkingId);
-                alerts.add("AGENT_ONLINE", rec.parkingId,
-                        "Agent du parking " + rec.name + " de nouveau en ligne", false);
-                history.add("AGENT_ONLINE", rec.parkingId, "SYSTEM", "Communication retablie avec l'agent");
-            }
+            markOnlineLocked(rec);
         }
     }
 
@@ -134,8 +126,7 @@ public final class ParkingRegistry {
         }
         synchronized (rec) {
             rec.agentLink = link;
-            rec.lastSeenMs = System.currentTimeMillis();
-            rec.online = true;
+            markOnlineLocked(rec);
             switch (eventType) {
                 case Protocol.EVT_FULL -> {
                     rec.fullAlertActive = true;
@@ -345,6 +336,19 @@ public final class ParkingRegistry {
                             + (config.inactivityTimeoutMs / 1000) + " s");
                 }
             }
+        }
+    }
+
+    /** Tout message recu (UDP ou TCP) prouve que l'agent est joignable. Appele sous verrou sur rec. */
+    private void markOnlineLocked(ParkingRecord rec) {
+        boolean wasOffline = !rec.online;
+        rec.online = true;
+        rec.lastSeenMs = System.currentTimeMillis();
+        if (wasOffline) {
+            alerts.resolve("AGENT_OFFLINE", rec.parkingId);
+            alerts.add("AGENT_ONLINE", rec.parkingId,
+                    "Agent du parking " + rec.name + " de nouveau en ligne", false);
+            history.add("AGENT_ONLINE", rec.parkingId, "SYSTEM", "Communication retablie avec l'agent");
         }
     }
 

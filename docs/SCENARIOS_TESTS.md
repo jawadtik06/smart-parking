@@ -1,6 +1,6 @@
 # Scenarios de tests et de demonstration
 
-Trois niveaux: la suite unitaire JUnit 5 (`mvn clean test`, 124 tests), la campagne
+Trois niveaux: la suite unitaire JUnit 5 (`mvn clean test`, 125 tests), la campagne
 automatisee `scripts/run-scenarios.sh` (12 scenarios RMI de bout en bout) et la
 demonstration manuelle depuis l'interface Swing.
 

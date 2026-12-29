@@ -14,7 +14,7 @@ Build principal et unique: **Apache Maven** (JDK 21 requis).
 
 ```bash
 cd smart-parking
-mvn clean test      # compilation + suite unitaire JUnit 5 (124 tests)
+mvn clean test      # compilation + suite unitaire JUnit 5 (125 tests)
 mvn clean package   # tests + jars par module + jar client autonome app/target/parking-app.jar
 ```
 
@@ -113,7 +113,7 @@ appels RMI executes hors du thread EDT via SwingWorker); F5 actualise immediatem
 Deux niveaux de verification:
 
 ```bash
-mvn clean test                 # suite unitaire JUnit 5 (124 tests, see section 2.1)
+mvn clean test                 # suite unitaire JUnit 5 (125 tests, see section 2.1)
 bash scripts/run-scenarios.sh  # campagne RMI de bout en bout, serveur dedie 6100/6101/1109
 ```
 

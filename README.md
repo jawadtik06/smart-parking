@@ -65,7 +65,7 @@ depuis les classpaths Maven ci-dessus.
 ## Campagnes de tests
 
 ```bash
-mvn clean test                # 124 tests unitaires JUnit 5 (common, server, agent, client, scenario)
+mvn clean test                # 125 tests unitaires JUnit 5 (common, server, agent, client, scenario)
 bash scripts/run-scenarios.sh # campagne RMI de bout en bout (12 scenarios, serveur dedie 6100/6101/1109)
 ```
 
