@@ -24,7 +24,7 @@ class ClientModelTest {
         ClientModel model = new ClientModel();
         assertNull(model.getUserInfo());
         assertFalse(model.isAdmin());
-        assertEquals("Deconnecte", model.getStatusMessage());
+        assertEquals("Déconnecté", model.getStatusMessage());
         model.setUserInfo(new UserInfo("tok", "user1", "USER"));
         assertEquals("user1", model.getUserInfo().getUsername());
         assertFalse(model.isAdmin());
@@ -72,7 +72,7 @@ class ClientModelTest {
         assertTrue(model.getHistory().isEmpty());
         assertTrue(model.getAlerts().isEmpty());
         assertFalse(model.isConnectionOk());
-        assertTrue(model.getStatusMessage().contains("Session expiree"));
+        assertTrue(model.getStatusMessage().contains("Session expirée"));
     }
 
     @Test
@@ -94,5 +94,17 @@ class ClientModelTest {
         model.fireStatus("Echec: Place P003 deja reservee ou occupee", false);
         assertEquals("Echec: Place P003 deja reservee ou occupee", model.getStatusMessage());
         assertFalse(model.isConnectionOk());
+    }
+
+    @Test
+    void nomDeParkingConserveQuandUnFiltreMasqueLeParking() {
+        ClientModel model = new ClientModel();
+        model.setParkings(List.of(new ParkingStatusDto("P1", "Gare", "v", 1, 0, 0, 1,
+                0d, "ONLINE", "-", 0L)));
+        model.setParkings(List.of());
+        assertEquals("Gare", model.parkingName("P1"));
+        assertEquals("P2", model.parkingName("P2"));
+        model.clearSession();
+        assertEquals("P1", model.parkingName("P1"));
     }
 }

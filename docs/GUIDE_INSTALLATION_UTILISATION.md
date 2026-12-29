@@ -5,6 +5,7 @@
 - Java (JDK) 21 ou superieur (`java -version`, `javac -version`).
 - Bash pour les scripts fournis (Linux/macOS; sous Windows, utiliser Git Bash ou adapter).
 - Aucune bibliotheque externe: le projet n'utilise que le JDK (y compris Swing et RMI).
+  La police Overpass (licence SIL OFL) est embarquee dans le module client.
 - Un environnement graphique est necessaire pour l'interface Desktop Swing (option 1 retenue).
 
 ## 2. Compilation et tests
@@ -13,7 +14,7 @@ Build principal et unique: **Apache Maven** (JDK 21 requis).
 
 ```bash
 cd smart-parking
-mvn clean test      # compilation + suite unitaire JUnit 5 (110 tests)
+mvn clean test      # compilation + suite unitaire JUnit 5 (124 tests)
 mvn clean package   # tests + jars par module + jar client autonome app/target/parking-app.jar
 ```
 
@@ -35,7 +36,7 @@ applique les variables d'affichage (XWayland, rendu logiciel) necessaires a Swin
 | `common` | `JsonTest`, `ProtocolTest` | parseur/serialiseur JSON (echappements, tableaux, erreurs), constantes de protocole, contrat RMI (exceptions declarees), DTO serialisables |
 | `server` | `ParkingRegistryTest`, `RmiParkingServiceImplTest`, `AlertBoardTest`, `HistoryLogTest`, `UserStoreTest`, `ServerNetworkTest` | enregistrement et etats UDP, cycle de vie des reservations, verrou par parking (8 reservations concurrentes, place contestee), droits de proprietaire/administrateur, refus des parkings hors ligne, alertes de seuil/complet sans doublon, historique borne a 5000 entrees + CSV, jetons et roles, threads UDP et TCP reeles (trames invalides ignorees, SYNC renvoye) |
 | `agent` | `AgentStateTest`, `AgentConfigTest`, `TcpEventLinkTest`, `AgentThreadsTest` | places et commandes serveur, trame d'etat UDP, evenements FULL/AVAILABLE, chargement de configuration, lien TCP avec REGISTER puis **reconnexion automatique apres fermeture cote serveur**, evenements conserves pendant une coupure, emission UDP suspendue pendant une coupure, message BYE |
-| `client` | `ClientControllerTest`, `ClientModelTest`, `UserMessageTest`, `ReservationsPanelNormalizeTest` | controleur MVC avec service RMI factice (login, filtres memorises, actions, expiration de session, export CSV), modele et notifications sur l'EDT, traduction des erreurs reseau, normalisation des saisies de place |
+| `client` | `ClientControllerTest`, `ClientModelTest`, `UserMessageTest`, `ReservationsPanelNormalizeTest`, `LabelsTest`, `RowsTableTest`, `BayTest` | controleur MVC avec service RMI factice (login, filtres memorises, actions, expiration de session, export CSV), modele et notifications sur l'EDT, traduction des erreurs reseau, normalisation des saisies de place, vocabulaire de l'interface, tableau a selection et tri persistants, echelle du panneau |
 | `scenario` | `ServiceStubTest` | echec explicite du localisateur RMI hors serveur |
 
 ## 3. Configuration
@@ -80,31 +81,39 @@ gnome-terminal ou xterm est disponible. Sur plusieurs machines, indiquez l'hote 
 
 Authentification: `admin / admin123` (role ADMIN) ou `user1 / user123` (role USER).
 
-Onglet **Tableau de bord**: liste des parkings (total, occupees, reservees, disponibles,
-taux colore selon l'occupation, statut ONLINE/OFFLINE de l'agent, dernier message recu),
-resume global, detail du parking selectionne, bandeau des alertes actives, boutons
-Filtrer / Reinitialiser / Actualiser / Reserver une place.
+Vue **Tableau de bord**: un panneau de jalonnement liste les parkings avec leur nombre de
+places libres (vert, jaune a partir de 80 % de places prises), "Complet" ou "Hors ligne".
+Les places de chaque parking sont dessinees a la meme echelle: occupees, reservees, libres.
+C'est un comptage et non un plan, le serveur ne transmettant pas la position des places.
+La recherche, la ville et "Avec places libres" filtrent la liste pendant la saisie. Le volet
+de droite donne les chiffres du parking selectionne, ses alertes et les deux facons de
+reserver: premiere place libre ou place precise. Double-clic ou Entree reserve aussi.
 
-Onglet **Reservations**: reservation automatique (premiere place libre) ou d'une place
-precise (ex. `P005`), confirmation d'arrivee, liberation au depart, annulation. Les actions
-impossibles sont refusees avec le statut attendu.
+Vue **Reservations**: le champ Place vide reserve la premiere place libre; `P005` ou `5`
+reserve cette place. Le volet de droite montre l'etape de la reservation selectionnee et
+uniquement les actions permises: confirmer l'arrivee, liberer la place, annuler.
+Statuts affiches: Reservee (`ACTIVE`), Sur place (`IN_USE`), Terminee (`COMPLETED`),
+Annulee (`CANCELLED`).
 
-Onglet **Historique**: journal des enregistrements d'agents, evenements TCP, reservations,
-arrivees, departs, annulations, alertes. Export CSV de l'historique et des statistiques
-(role administrateur uniquement).
+Vue **Historique**: journal des enregistrements d'agents, evenements TCP, reservations,
+arrivees, departs, annulations, alertes. Un clic sur un en-tete trie la colonne. Export CSV
+de l'historique et des statistiques (role administrateur uniquement).
 
-Onglet **Alertes**: alertes actives (seuil d'occupation, parking complet, agent
-indisponible, anomalie capteur).
+Vue **Alertes**: alertes actives (seuil d'occupation, parking complet, agent
+indisponible, anomalie capteur). Leur nombre est rappele dans la barre de navigation.
+
+L'apparence est definie dans le paquet `com.parking.client.view.ui`: couleurs, typographie
+et mesures dans `Theme`, rendu des composants Swing dans `SignLookAndFeel`.
 
 L'interface se rafraichit automatiquement toutes les 4 secondes (javax.swing.Timer +
-appels RMI executes hors du thread EDT via SwingWorker).
+appels RMI executes hors du thread EDT via SwingWorker); F5 actualise immediatement.
 
 ## 6. Campagne de tests automatisee
 
 Deux niveaux de verification:
 
 ```bash
-mvn clean test                 # suite unitaire JUnit 5 (110 tests, see section 2.1)
+mvn clean test                 # suite unitaire JUnit 5 (124 tests, see section 2.1)
 bash scripts/run-scenarios.sh  # campagne RMI de bout en bout, serveur dedie 6100/6101/1109
 ```
 

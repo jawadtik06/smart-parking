@@ -7,8 +7,11 @@ import com.parking.common.dto.ReservationDto;
 import com.parking.common.dto.UserInfo;
 
 import javax.swing.SwingUtilities;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Modele MVC cote client: cache local des donnees distantes, notifie les vues.
@@ -28,7 +31,10 @@ public final class ClientModel {
     private volatile List<ReservationDto> reservations = new ArrayList<>();
     private volatile List<HistoryEntryDto> history = new ArrayList<>();
     private volatile List<AlertDto> alerts = new ArrayList<>();
-    private volatile String statusMessage = "Deconnecte";
+    /** Noms de tous les parkings deja vus: un filtre actif n'en masque pas le libelle ailleurs. */
+    private final Map<String, String> parkingNames = new ConcurrentHashMap<>();
+    private volatile LocalTime lastRefresh;
+    private volatile String statusMessage = "Déconnecté";
     /** Vrai si le dernier appel RMI a reussi; faux en cas d'erreur reseau ou de session. */
     private volatile boolean connectionOk = true;
 
@@ -43,7 +49,7 @@ public final class ClientModel {
     public void setUserInfo(UserInfo userInfo) {
         this.userInfo = userInfo;
         connectionOk = true;
-        fireStatus("Connecte en tant que " + userInfo.getUsername() + " (" + userInfo.getRole() + ")");
+        fireStatus("Connecté en tant que " + userInfo.getUsername() + " (" + userInfo.getRole() + ")");
     }
 
     /**
@@ -56,8 +62,10 @@ public final class ClientModel {
         this.reservations = new ArrayList<>();
         this.history = new ArrayList<>();
         this.alerts = new ArrayList<>();
+        this.parkingNames.clear();
+        this.lastRefresh = null;
         connectionOk = false;
-        fireStatus("Session expiree — reconnectez-vous.");
+        fireStatus("Session expirée, reconnectez-vous.");
     }
 
     public List<ParkingStatusDto> getParkings() {
@@ -66,6 +74,25 @@ public final class ClientModel {
 
     public void setParkings(List<ParkingStatusDto> parkings) {
         this.parkings = parkings == null ? new ArrayList<>() : parkings;
+        for (ParkingStatusDto p : this.parkings) {
+            if (p.getParkingId() != null && p.getName() != null) {
+                parkingNames.put(p.getParkingId(), p.getName());
+            }
+        }
+    }
+
+    /** Nom usuel d'un parking, ou son identifiant s'il n'a jamais ete recu. */
+    public String parkingName(String parkingId) {
+        return parkingId == null ? "-" : parkingNames.getOrDefault(parkingId, parkingId);
+    }
+
+    /** Heure de la derniere actualisation reussie, ou null avant la premiere. */
+    public LocalTime getLastRefresh() {
+        return lastRefresh;
+    }
+
+    public void setLastRefresh(LocalTime lastRefresh) {
+        this.lastRefresh = lastRefresh;
     }
 
     public List<ReservationDto> getReservations() {

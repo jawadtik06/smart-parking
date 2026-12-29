@@ -22,31 +22,31 @@ class UserMessageTest {
 
     @Test
     void erreursDeConnexionTraduites() {
-        assertEquals("Adresse du serveur inconnue: verifiez le nom d'hote saisi.",
+        assertEquals("Adresse du serveur inconnue\u00A0: vérifiez le nom d'hôte saisi.",
                 UserMessage.describe(new UnknownHostException("hote")));
-        assertEquals("Le serveur n'a pas repondu dans le delai imparti. Reessayez.",
+        assertEquals("Le serveur n'a pas répondu dans le délai imparti. Réessayez.",
                 UserMessage.describe(new SocketTimeoutException("timeout")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new ConnectException("refused")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new ConnectIOException("io")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new NoSuchObjectException("gone")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new NotBoundException("name")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new StubNotFoundException("stub")));
-        assertEquals("Serveur central injoignable: verifiez qu'il est demarre "
-                        + "et que l'hote et le port RMI sont corrects.",
+        assertEquals("Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                        + "et que l'adresse et le port RMI sont corrects.",
                 UserMessage.describe(new java.net.ConnectException("refused")));
-        assertEquals("Communication interrompue avec le serveur (reseau coupe ou serveur redemarre).",
+        assertEquals("Communication interrompue avec le serveur (réseau coupé ou serveur redémarré).",
                 UserMessage.describe(new SocketException("reset")));
-        assertEquals("Communication interrompue avec le serveur (reseau coupe ou serveur redemarre).",
+        assertEquals("Communication interrompue avec le serveur (réseau coupé ou serveur redémarré).",
                 UserMessage.describe(new RemoteException("transport")));
     }
 
@@ -54,11 +54,11 @@ class UserMessageTest {
     void erreursMetierTransmisesTellesQuelles() {
         assertEquals("Place P003 deja reservee ou occupee",
                 UserMessage.describe(new ParkingServiceException("Place P003 deja reservee ou occupee")));
-        assertEquals("Operation refusee par le serveur.",
+        assertEquals("Opération refusée par le serveur.",
                 UserMessage.describe(new ParkingServiceException(null)));
-        assertEquals("Operation refusee par le serveur.",
+        assertEquals("Opération refusée par le serveur.",
                 UserMessage.describe(new ParkingServiceException("  ")));
-        assertEquals("Une erreur inattendue est survenue. Le detail technique est consigne dans la console.",
+        assertEquals("Une erreur inattendue est survenue. Le détail technique est consigné dans la console.",
                 UserMessage.describe(new IllegalStateException("interne")));
     }
 
@@ -82,7 +82,7 @@ class UserMessageTest {
         RuntimeException a = new RuntimeException("a");
         RuntimeException b = new RuntimeException("b", a);
         // Pas de cycle: simple chaine profonde, decrite sans boucle infinie.
-        assertEquals("Une erreur inattendue est survenue. Le detail technique est consigne dans la console.",
+        assertEquals("Une erreur inattendue est survenue. Le détail technique est consigné dans la console.",
                 UserMessage.describe(b));
     }
 }

@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * Points cles:
  * - connect() est appelee hors EDT (depuis ClientMain avant invokeLater).
- * - refreshAll() est coalesce: un seul SwingWorker tourne a la fois.
+ * - refreshAll() est coalesce: un seul SwingWorker tourne a la fois. Apres une
+ *   action ou un changement de filtre, un rafraichissement est remis en file
+ *   s'il y en a deja un en cours: son resultat serait perime.
  * - Les filtres de recherche actifs sont memorises et reappliques
  *   automatiquement a chaque cycle de rafraichissement.
  * - Une exception "Session invalide" detectee pendant un rafraichissement
@@ -44,6 +46,7 @@ public final class ClientController {
     private final String host;
     private final int port;
     private final AtomicBoolean refreshRunning = new AtomicBoolean(false);
+    private final AtomicBoolean refreshQueued = new AtomicBoolean(false);
     private ParkingService service;
     private volatile String lastLoginError = "";
     private volatile boolean lastLoginNetworkError;
@@ -116,7 +119,7 @@ public final class ClientController {
             System.err.println("Echec de login: " + e);
             lastLoginError = UserMessage.describe(e);
             lastLoginNetworkError = UserMessage.isConnectivity(e);
-            model.fireStatus("Echec de connexion: " + lastLoginError, false);
+            model.fireStatus("Échec de connexion\u00A0: " + lastLoginError, false);
             return false;
         }
     }
@@ -137,7 +140,7 @@ public final class ClientController {
             protected Void doInBackground() {
                 try {
                     String token = model.getUserInfo().getToken();
-                    if (query != null) {
+                    if (query != null || city != null || onlyAvail) {
                         // Reapplication du filtre actif
                         model.setParkings(service.searchParkings(token, query, city, onlyAvail));
                     } else {
@@ -146,7 +149,8 @@ public final class ClientController {
                     model.setReservations(service.getReservations(token));
                     model.setHistory(service.getHistory(token, 200));
                     model.setAlerts(service.getActiveAlerts(token));
-                    model.fireStatus("Derniere mise a jour: " + java.time.LocalTime.now(), true);
+                    model.setLastRefresh(java.time.LocalTime.now());
+                    model.fireStatus("Données à jour", true);
                 } catch (Exception e) {
                     handleRefreshError(e);
                 }
@@ -157,8 +161,20 @@ public final class ClientController {
             protected void done() {
                 refreshRunning.set(false);
                 model.fire();
+                if (refreshQueued.getAndSet(false)) {
+                    refreshAll();
+                }
             }
         }.execute();
+    }
+
+    /** Rafraichit maintenant, ou des la fin du rafraichissement en cours. */
+    private void refreshAfterChange() {
+        // La demande est posee avant de lire l'etat: done() ou cette methode la voit toujours.
+        refreshQueued.set(true);
+        if (!refreshRunning.get() && refreshQueued.getAndSet(false)) {
+            refreshAll();
+        }
     }
 
     /**
@@ -169,11 +185,7 @@ public final class ClientController {
         activeQuery = (query == null || query.isBlank()) ? null : query.trim();
         activeCity = (city == null || city.isBlank()) ? null : city.trim();
         activeOnlyAvailable = onlyAvailable;
-        // Si tous les criteres sont vides c'est un reset implicite
-        if (activeQuery == null && activeCity == null && !activeOnlyAvailable) {
-            activeQuery = null;
-        }
-        refreshAll();
+        refreshAfterChange();
     }
 
     /** Reinitialise les filtres et rafraichit la liste complete. */
@@ -181,14 +193,13 @@ public final class ClientController {
         activeQuery = null;
         activeCity = null;
         activeOnlyAvailable = false;
-        refreshAll();
+        refreshAfterChange();
     }
 
     public void reserve(String parkingId) {
         async(() -> {
             ReservationDto r = service.reservePlace(model.getUserInfo().getToken(), parkingId);
-            return "Place " + r.getPlaceId() + " reservee dans " + parkingId
-                    + " (reservation " + r.getReservationId() + ")";
+            return reserved(r);
         });
     }
 
@@ -196,29 +207,32 @@ public final class ClientController {
         async(() -> {
             ReservationDto r = service.reserveSpecificPlace(
                     model.getUserInfo().getToken(), parkingId, placeId);
-            return "Place " + r.getPlaceId() + " reservee dans " + parkingId
-                    + " (reservation " + r.getReservationId() + ")";
+            return reserved(r);
         });
+    }
+
+    private String reserved(ReservationDto r) {
+        return "Place " + r.getPlaceId() + " réservée (" + model.parkingName(r.getParkingId()) + ")";
     }
 
     public void cancelReservation(ReservationDto r) {
         async(() -> {
             service.cancelReservation(model.getUserInfo().getToken(), r.getReservationId());
-            return "Reservation " + r.getReservationId() + " annulee";
+            return "Réservation de la place " + r.getPlaceId() + " annulée";
         });
     }
 
     public void confirmArrival(ReservationDto r) {
         async(() -> {
             service.confirmArrival(model.getUserInfo().getToken(), r.getReservationId());
-            return "Arrivee confirmee: place " + r.getPlaceId() + " occupee";
+            return "Arrivée confirmée, place " + r.getPlaceId();
         });
     }
 
     public void releasePlace(ReservationDto r) {
         async(() -> {
             service.releasePlace(model.getUserInfo().getToken(), r.getReservationId());
-            return "Place " + r.getPlaceId() + " liberee, reservation terminee";
+            return "Place " + r.getPlaceId() + " libérée";
         });
     }
 
@@ -231,13 +245,14 @@ public final class ClientController {
                     String csv = statistics ? service.exportStatisticsCsv(token)
                             : service.exportHistoryCsv(token);
                     Files.writeString(file.toPath(), csv, StandardCharsets.UTF_8);
-                    notifyAction(true, "Export CSV realise: " + file.getAbsolutePath());
-                    model.fireStatus("Export CSV realise: " + file.getAbsolutePath(), true);
+                    String msg = "Export enregistré\u00A0: " + file.getAbsolutePath();
+                    notifyAction(true, msg);
+                    model.fireStatus(msg, true);
                 } catch (Exception e) {
                     System.err.println("Echec d'export CSV: " + e);
-                    String msg = "Echec de l'export: " + safeMessage(e);
+                    String msg = "L'export a échoué\u00A0: " + safeMessage(e);
                     notifyAction(false, msg);
-                    model.fireStatus(msg, false);
+                    model.fireStatus(msg, !UserMessage.isConnectivity(e));
                 }
                 return null;
             }
@@ -262,6 +277,7 @@ public final class ClientController {
             @Override
             protected Void doInBackground() {
                 boolean success;
+                boolean connected = true;
                 String message;
                 try {
                     message = call.call();
@@ -278,15 +294,17 @@ public final class ClientController {
                     }
                     message = safeMessage(e);
                     success = false;
+                    // Un refus du serveur (place deja prise) n'est pas une panne de liaison.
+                    connected = !UserMessage.isConnectivity(e);
                 }
                 notifyAction(success, message);
-                model.fireStatus(success ? message : "Echec: " + message, success);
+                model.fireStatus(message, connected);
                 return null;
             }
 
             @Override
             protected void done() {
-                refreshAll();
+                refreshAfterChange();
             }
         }.execute();
     }
@@ -302,7 +320,7 @@ public final class ClientController {
                 expiredHandler.onSessionExpired();
             });
         } else {
-            model.fireStatus("Erreur de rafraichissement: " + safeMessage(e), false);
+            model.fireStatus("L'actualisation a échoué\u00A0: " + safeMessage(e), false);
         }
     }
 

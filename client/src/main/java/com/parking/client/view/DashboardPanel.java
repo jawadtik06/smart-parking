@@ -2,443 +2,400 @@ package com.parking.client.view;
 
 import com.parking.client.controller.ClientController;
 import com.parking.client.model.ClientModel;
+import com.parking.client.view.ui.Bay;
+import com.parking.client.view.ui.Paragraph;
+import com.parking.client.view.ui.Sheet;
+import com.parking.client.view.ui.SignComboBoxUI;
+import com.parking.client.view.ui.SignTextFieldUI;
+import com.parking.client.view.ui.Stack;
+import com.parking.client.view.ui.Theme;
 import com.parking.common.dto.AlertDto;
 import com.parking.common.dto.ParkingStatusDto;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.DefaultListModel;
+import javax.swing.BoxLayout;
+import javax.swing.Icon;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSplitPane;
-import javax.swing.JTable;
 import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingConstants;
-import javax.swing.table.DefaultTableModel;
+import javax.swing.Timer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 
 /**
- * Tableau de bord: indicateurs cles, recherche filtree, etat des parkings
- * et alertes actives. La selection d'une ligne survit aux rafraichissements
- * periodiques: la ligne est identifiee par l'identifiant du parking et
- * reselectionnee apres reconstruction du tableau.
+ * Tableau de bord: le panneau de jalonnement, ses filtres, le detail du parking
+ * selectionne et les alertes en cours. La selection survit aux rafraichissements
+ * periodiques: elle est identifiee par l'identifiant du parking.
  */
 public final class DashboardPanel extends JPanel implements ClientModel.Listener {
 
-    private final ClientController controller;
-    private final ClientModel model;
+    /** Attente apres la derniere frappe avant d'interroger le serveur. */
+    private static final int TYPING_DELAY_MS = 250;
 
-    private final JTextField queryField = new JTextField(16);
-    private final JTextField cityField = new JTextField(12);
-    private final JCheckBox onlyAvailable = new JCheckBox("Disponibles uniquement");
-    private final DefaultTableModel tableModel = new DefaultTableModel(
-            new Object[]{"Parking", "Nom", "Ville", "Total", "Occupees", "Reservees", "Disponibles",
-                    "Taux", "Agent", "Dernier message"}, 0) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
+    private enum Order {
+        ID("Identifiant", Comparator.comparing(ParkingStatusDto::getParkingId)),
+        NAME("Nom", Comparator.comparing(ParkingStatusDto::getName, String.CASE_INSENSITIVE_ORDER)),
+        FREE("Places libres", Comparator.comparingInt(ParkingStatusDto::getAvailablePlaces).reversed()),
+        RATE("Taux d'occupation", Comparator.comparingDouble(ParkingStatusDto::getOccupancyRate).reversed());
+
+        private final String label;
+        private final transient Comparator<ParkingStatusDto> comparator;
+
+        Order(String label, Comparator<ParkingStatusDto> comparator) {
+            this.label = label;
+            this.comparator = comparator;
         }
-
-        @Override
-        public Class<?> getColumnClass(int columnIndex) {
-            return columnIndex >= 3 && columnIndex <= 6 ? Integer.class : Object.class;
-        }
-    };
-    private final JTable table = new JTable(tableModel);
-    private final Theme.KpiCard parkingsCard = new Theme.KpiCard("Parkings suivis", Theme.PRIMARY);
-    private final Theme.KpiCard totalCard = new Theme.KpiCard("Places totales", Theme.PRIMARY);
-    private final Theme.KpiCard freeCard = new Theme.KpiCard("Places disponibles", Theme.ACCENT);
-    private final Theme.KpiCard rateCard = new Theme.KpiCard("Occupation globale", Theme.WARNING);
-    private final DefaultListModel<String> alertModel = new DefaultListModel<>();
-    private final JList<String> alertList = new JList<>(alertModel);
-    private final Map<String, ParkingStatusDto> rowsById = new HashMap<>();
-    private final JLabel detailLabel = new JLabel("Selectionnez un parking dans le tableau pour afficher son detail.");
-    private final JLabel reserveHint = new JLabel(" ");
-    private javax.swing.JButton reserveButton;
-
-    public DashboardPanel(ClientController controller, ClientModel model) {
-        this.controller = controller;
-        this.model = model;
-        model.addListener(this);
-        setBackground(Theme.BG);
-        setLayout(new BorderLayout(10, 10));
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
-
-        add(buildHeader(), BorderLayout.NORTH);
-
-        // Centre: le tableau occupe l'espace restant; le bas (detail + alertes)
-        // est separe par un diviseur glissant pour que l'utilisateur puisse
-        // ajuster librement la hauteur de chaque section.
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, true,
-                buildTableCard(), buildBottomRow());
-        split.setResizeWeight(0.55);          // 55 % pour le tableau, 45 % pour le bas
-        split.setDividerSize(7);
-        split.setContinuousLayout(true);
-        split.setOpaque(false);
-        split.setBorder(BorderFactory.createEmptyBorder());
-        add(split, BorderLayout.CENTER);
-
-        wireActions();
     }
 
-    private JPanel buildHeader() {
-        JPanel header = new JPanel(new BorderLayout(10, 12));
-        header.setOpaque(false);
+    private final transient ClientController controller;
+    private final transient ClientModel model;
+    private final transient Consumer<String> choosePlace;
 
-        JPanel kpis = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        kpis.setOpaque(false);
-        kpis.add(parkingsCard);
-        kpis.add(totalCard);
-        kpis.add(freeCard);
-        kpis.add(rateCard);
+    private final JLabel headline = Theme.headline(" ");
+    private final JLabel summary = Theme.soft(" ");
+    private final JTextField queryField = new JTextField(17);
+    private final JTextField cityField = new JTextField(11);
+    private final JCheckBox onlyAvailable = new JCheckBox("Avec places libres");
+    private final JButton clearButton = Theme.button("Effacer", Theme.Kind.QUIET);
+    private final JComboBox<Order> orderBox = new JComboBox<>(Order.values());
+    private final Timer typing = new Timer(TYPING_DELAY_MS, e -> applyFilter());
 
-        JPanel filters = Theme.card(0, 0, 0, 0);
-        filters.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 8));
-        filters.add(Theme.strongLabel("Recherche:", Theme.TEXT));
-        filters.add(queryField);
-        filters.add(Theme.strongLabel("Ville:", Theme.TEXT));
-        filters.add(cityField);
-        filters.add(onlyAvailable);
-        filters.add(Box.createHorizontalStrut(12));
-        javax.swing.JButton searchButton = Theme.button("Filtrer", true);
-        javax.swing.JButton resetButton = Theme.button("Reinitialiser", false);
-        javax.swing.JButton refreshButton = Theme.button("Actualiser", false);
-        reserveButton = Theme.button("Reserver une place", true);
-        filters.add(searchButton);
-        filters.add(resetButton);
-        filters.add(refreshButton);
-        filters.add(reserveButton);
+    private final ParkingBoard board = new ParkingBoard();
+    private final JLabel alertsTitle = Theme.subtitle(" ");
+    private final AlertList alertList;
+    private final JScrollPane alertScroll;
+    private final Detail detail = new Detail();
 
-        header.add(kpis, BorderLayout.NORTH);
-        header.add(filters, BorderLayout.CENTER);
+    /** @param choosePlace ouvre le formulaire de reservation pour le parking donne */
+    public DashboardPanel(ClientController controller, ClientModel model, Consumer<String> choosePlace) {
+        super(new BorderLayout(0, 20));
+        this.controller = controller;
+        this.model = model;
+        this.choosePlace = choosePlace;
+        this.alertList = new AlertList(model);
+        this.alertScroll = Theme.scroll(alertList);
+        setBorder(Theme.pad(24, Theme.PAGE, 24, Theme.PAGE));
 
-        searchButton.addActionListener(e ->
-                controller.search(queryField.getText(), cityField.getText(), onlyAvailable.isSelected()));
-        resetButton.addActionListener(e -> {
+        Stack top = new Stack();
+        top.append(headline, 0);
+        top.append(summary, 2);
+        top.append(buildFilters(), 18);
+        add(top, BorderLayout.NORTH);
+
+        JPanel body = new JPanel(new BorderLayout(Theme.PAGE, 0));
+        body.add(new BoardOverAlerts(), BorderLayout.CENTER);
+        body.add(detail, BorderLayout.EAST);
+        add(body, BorderLayout.CENTER);
+
+        board.onSelection(this::updateDetail);
+        board.onOpen(this::reserveSelected);
+        model.addListener(this);
+    }
+
+    private JPanel buildFilters() {
+        queryField.putClientProperty(SignTextFieldUI.PLACEHOLDER, "Rechercher un parking");
+        queryField.getAccessibleContext().setAccessibleName("Rechercher un parking");
+        cityField.putClientProperty(SignTextFieldUI.PLACEHOLDER, "Ville");
+        cityField.getAccessibleContext().setAccessibleName("Ville");
+        orderBox.setRenderer(SignComboBoxUI.renderer(o -> o.label));
+        clearButton.setVisible(false);
+        typing.setRepeats(false);
+
+        JPanel row = new JPanel();
+        row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+        row.add(fixed(queryField));
+        row.add(Box.createHorizontalStrut(10));
+        row.add(fixed(cityField));
+        row.add(Box.createHorizontalStrut(16));
+        row.add(onlyAvailable);
+        row.add(Box.createHorizontalStrut(10));
+        row.add(clearButton);
+        row.add(Box.createHorizontalGlue());
+        JLabel orderLabel = Theme.soft("Trier par");
+        orderLabel.setLabelFor(orderBox);
+        row.add(orderLabel);
+        row.add(Box.createHorizontalStrut(10));
+        row.add(fixed(orderBox));
+
+        DocumentListener onType = new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                typing.restart();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                typing.restart();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                typing.restart();
+            }
+        };
+        queryField.getDocument().addDocumentListener(onType);
+        cityField.getDocument().addDocumentListener(onType);
+        queryField.addActionListener(e -> applyFilter());
+        cityField.addActionListener(e -> applyFilter());
+        onlyAvailable.addActionListener(e -> applyFilter());
+        orderBox.addActionListener(e -> showParkings());
+        clearButton.addActionListener(e -> {
             queryField.setText("");
             cityField.setText("");
             onlyAvailable.setSelected(false);
+            applyFilter();
+            queryField.requestFocusInWindow();
+        });
+        return row;
+    }
+
+    private static <C extends Component> C fixed(C c) {
+        c.setMaximumSize(c.getPreferredSize());
+        return c;
+    }
+
+    // ------------------------------------------------------------------
+    // Actions
+    // ------------------------------------------------------------------
+
+    private boolean filtering() {
+        return !queryField.getText().isBlank() || !cityField.getText().isBlank() || onlyAvailable.isSelected();
+    }
+
+    private void applyFilter() {
+        typing.stop();
+        clearButton.setVisible(filtering());
+        if (filtering()) {
+            controller.search(queryField.getText(), cityField.getText(), onlyAvailable.isSelected());
+        } else {
             controller.clearSearch();
-        });
-        refreshButton.addActionListener(e -> controller.refreshAll());
-        reserveButton.addActionListener(e -> reserveSelected());
-        // La touche Entree dans les champs lance la recherche.
-        java.util.function.Consumer<javax.swing.JTextField> enterSearch =
-                f -> f.addActionListener(e -> controller.search(
-                        queryField.getText(), cityField.getText(), onlyAvailable.isSelected()));
-        enterSearch.accept(queryField);
-        enterSearch.accept(cityField);
-        return header;
+        }
     }
 
-    private JPanel buildTableCard() {
-        Theme.styleTable(table);
-        table.getColumnModel().getColumn(3).setCellRenderer(new Theme.StripeRenderer(SwingConstants.RIGHT));
-        table.getColumnModel().getColumn(4).setCellRenderer(new Theme.StripeRenderer(SwingConstants.RIGHT));
-        table.getColumnModel().getColumn(5).setCellRenderer(new Theme.StripeRenderer(SwingConstants.RIGHT));
-        table.getColumnModel().getColumn(6).setCellRenderer(new Theme.StripeRenderer(SwingConstants.RIGHT));
-        table.getColumnModel().getColumn(7).setCellRenderer(new Theme.RateRenderer());
-        table.getColumnModel().getColumn(8).setCellRenderer(new AgentStatusRenderer());
-
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.getViewport().setBackground(Theme.SURFACE);
-        scroll.setBorder(BorderFactory.createLineBorder(Theme.LINE));
-
-        JPanel card = Theme.card(6, 6, 6, 6);
-        card.setLayout(new BorderLayout(0, 6));
-        card.add(scroll, BorderLayout.CENTER);
-        // No reserveHint here — it lives in buildBottomRow() to avoid adding
-        // the same component instance to two containers.
-        return card;
-    }
-
-    private JPanel buildBottomRow() {
-        // ---- Detail du parking selectionne ----
-        JPanel detail = Theme.card(10, 14, 10, 14);
-        detail.setLayout(new BorderLayout(0, 8));
-        detail.add(Theme.strongLabel("Detail du parking selectionne", Theme.PRIMARY), BorderLayout.NORTH);
-        detailLabel.setVerticalAlignment(javax.swing.SwingConstants.TOP);
-        detailLabel.setText("Selectionnez un parking dans le tableau pour afficher son detail.");
-        JScrollPane detailScroll = new JScrollPane(detailLabel);
-        detailScroll.setBorder(BorderFactory.createEmptyBorder());
-        detailScroll.getViewport().setBackground(Theme.SURFACE);
-        detail.add(detailScroll, BorderLayout.CENTER);
-
-        // ---- Alertes actives ----
-        JPanel alerts = Theme.card(10, 14, 10, 14);
-        alerts.setLayout(new BorderLayout(0, 8));
-        alerts.add(Theme.strongLabel("Alertes actives", Theme.DANGER), BorderLayout.NORTH);
-        alertList.setCellRenderer(new AlertRenderer());
-        alertList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        alertList.setBackground(Theme.SURFACE);
-        alertList.setFixedCellHeight(30);
-        JScrollPane alertScroll = new JScrollPane(alertList);
-        alertScroll.setBorder(BorderFactory.createEmptyBorder());
-        alertScroll.getViewport().setBackground(Theme.SURFACE);
-        alerts.add(alertScroll, BorderLayout.CENTER);
-
-        // Les deux panneaux cote a cote avec diviseur glissant
-        JSplitPane hSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, true, detail, alerts);
-        hSplit.setResizeWeight(0.5);
-        hSplit.setDividerSize(6);
-        hSplit.setContinuousLayout(true);
-        hSplit.setOpaque(false);
-        hSplit.setBorder(BorderFactory.createEmptyBorder());
-
-        // reserveHint est place uniquement ici (dans la section basse),
-        // pas dans buildTableCard(), pour eviter d'ajouter le meme composant
-        // a deux conteneurs differents.
-        JPanel wrapper = new JPanel(new BorderLayout(0, 6));
-        wrapper.setOpaque(false);
-        reserveHint.setForeground(Theme.MUTED);
-        reserveHint.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 0));
-        wrapper.add(reserveHint, BorderLayout.NORTH);
-        wrapper.add(hSplit, BorderLayout.CENTER);
-        // Hauteur minimale confortable pour les deux panneaux
-        wrapper.setMinimumSize(new Dimension(0, 180));
-        wrapper.setPreferredSize(new Dimension(0, 220));
-        return wrapper;
-    }
-
-    private void wireActions() {
-        table.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                updateDetail();
-            }
-        });
-        // Double-clic sur une ligne = reservation immediate (avec confirmation).
-        MouseAdapter adapter = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 2 && table.getSelectedRow() >= 0) {
-                    reserveSelected();
-                }
-            }
-        };
-        table.addMouseListener(adapter);
-    }
-
-    /** Reserve le parking selectionne, avec confirmation et controle de disponibilite. */
+    /**
+     * Reserve la premiere place libre du parking selectionne, apres confirmation.
+     * Un parking complet ou hors ligne n'est pas bloque ici: les donnees affichees
+     * peuvent dater de quelques secondes et le serveur reste l'autorite finale.
+     */
     private void reserveSelected() {
-        ParkingStatusDto selected = selectedParking();
-        if (selected == null) {
-            JOptionPane.showMessageDialog(this,
-                    "Selectionnez d'abord un parking dans le tableau.",
-                    "Aucune selection", JOptionPane.WARNING_MESSAGE);
+        ParkingStatusDto p = board.selected();
+        if (p == null) {
             return;
         }
-        if (!"ONLINE".equals(selected.getAgentStatus())) {
-            // Pre-controle sur un cliché potentiellement obsolete: le serveur
-            // reste l'autorite finale, on propose donc de tenter l'operation.
-            int retry = JOptionPane.showConfirmDialog(this,
-                    "L'agent du parking " + selected.getParkingId()
-                            + " apparait hors ligne (etat potentiellement obsolete).\n"
-                            + "Tenter la reservation quand meme ?",
-                    "Agent apparemment indisponible", JOptionPane.YES_NO_OPTION,
-                    JOptionPane.WARNING_MESSAGE);
-            if (retry != JOptionPane.YES_OPTION) {
-                return;
-            }
+        String title = "Réserver une place ?";
+        String body;
+        String confirm = "Réserver";
+        if (!ParkingBoard.online(p)) {
+            title = p.getName() + " est hors ligne";
+            body = "Son dernier message date de " + Labels.time(p.getLastSeen())
+                    + ". Le serveur refusera la réservation si l'agent n'est pas revenu.";
+            confirm = "Essayer quand même";
+        } else if (p.getAvailablePlaces() <= 0) {
+            title = p.getName() + " est complet";
+            body = "Il l'était à la dernière mise à jour. La réservation aboutira seulement "
+                    + "si une place vient de se libérer.";
+            confirm = "Essayer quand même";
+        } else {
+            body = p.getName() + ", " + Labels.count(p.getAvailablePlaces(), "place libre", "places libres")
+                    + ". La première vous sera attribuée.";
         }
-        if (selected.getAvailablePlaces() <= 0) {
-            // Cliche potentiellement obsolete: le serveur revalide de toute facon.
-            int retryFull = JOptionPane.showConfirmDialog(this,
-                    "Aucune place disponible dans " + selected.getParkingId()
-                            + " selon les dernieres donnees recues.\n"
-                            + "Tenter la reservation quand meme ?",
-                    "Parking complet", JOptionPane.YES_NO_OPTION,
-                    JOptionPane.WARNING_MESSAGE);
-            if (retryFull != JOptionPane.YES_OPTION) {
-                return;
-            }
-        }
-        int choice = JOptionPane.showConfirmDialog(this,
-                String.format("Reserver automatiquement une place dans %s (%s, %s) ?%n"
-                                + "%d place(s) disponible(s).",
-                        selected.getParkingId(), selected.getName(), selected.getCity(),
-                        selected.getAvailablePlaces()),
-                "Confirmation de reservation", JOptionPane.OK_CANCEL_OPTION);
-        if (choice == JOptionPane.OK_OPTION) {
-            controller.reserve(selected.getParkingId());
-        }
+        Sheet.ask(this, new Sheet.Request(title, body, confirm,
+                () -> controller.reserve(p.getParkingId())));
     }
 
-    private ParkingStatusDto selectedParking() {
-        int viewRow = table.getSelectedRow();
-        if (viewRow < 0) {
-            return null;
-        }
-        int modelRow = table.convertRowIndexToModel(viewRow);
-        String parkingId = (String) tableModel.getValueAt(modelRow, 0);
-        return rowsById.get(parkingId);
-    }
+    // ------------------------------------------------------------------
+    // Rafraichissement
+    // ------------------------------------------------------------------
 
     @Override
     public void modelUpdated() {
-        rebuildTable();
-        updateKpis();
-        updateDetail();
-        rebuildAlerts();
+        showParkings();
+        updateSummary();
+        List<AlertDto> alerts = model.getAlerts();
+        alertList.setAlerts(alerts);
+        alertScroll.setVisible(!alerts.isEmpty());
+        alertsTitle.setText(alerts.isEmpty() ? "Aucune alerte active"
+                : Labels.count(alerts.size(), "alerte active", "alertes actives"));
         revalidate();
-        repaint();
     }
 
-    /** Reconstruit le tableau en conservant la selection courante (par identifiant). */
-    private void rebuildTable() {
-        String previousSelection = selectedRowId();
-        tableModel.setRowCount(0);
-        rowsById.clear();
-        for (ParkingStatusDto p : model.getParkings()) {
-            rowsById.put(p.getParkingId(), p);
-            tableModel.addRow(new Object[]{
-                    p.getParkingId(), p.getName(), p.getCity(),
-                    p.getTotalPlaces(), p.getOccupiedPlaces(), p.getReservedPlaces(),
-                    p.getAvailablePlaces(),
-                    String.format("%.0f%%", p.getOccupancyRate() * 100),
-                    p.getAgentStatus(), p.getLastSeen()});
+    private void showParkings() {
+        List<ParkingStatusDto> parkings = new ArrayList<>(model.getParkings());
+        parkings.sort(((Order) orderBox.getSelectedItem()).comparator);
+        if (filtering()) {
+            board.setEmptyMessage("Aucun parking trouvé", "Modifiez la recherche ou effacez les filtres.");
+        } else {
+            board.setEmptyMessage("Aucun parking connecté",
+                    "Un parking s'affiche ici dès que son agent rejoint le serveur.");
         }
-        restoreSelection(previousSelection);
+        board.setParkings(parkings);
     }
 
-    private String selectedRowId() {
-        int viewRow = table.getSelectedRow();
-        if (viewRow < 0) {
-            return null;
-        }
-        return (String) tableModel.getValueAt(table.convertRowIndexToModel(viewRow), 0);
-    }
-
-    private void restoreSelection(String parkingId) {
-        if (parkingId == null) {
-            updateReserveState(null);
-            return;
-        }
-        for (int viewRow = 0; viewRow < table.getRowCount(); viewRow++) {
-            if (parkingId.equals(tableModel.getValueAt(table.convertRowIndexToModel(viewRow), 0))) {
-                table.setRowSelectionInterval(viewRow, viewRow);
-                updateReserveState(rowsById.get(parkingId));
-                return;
-            }
-        }
-        updateReserveState(null);
-    }
-
-    private void updateKpis() {
+    private void updateSummary() {
         List<ParkingStatusDto> parkings = model.getParkings();
         int total = 0;
         int occupied = 0;
         int available = 0;
+        int offline = 0;
         for (ParkingStatusDto p : parkings) {
             total += p.getTotalPlaces();
             occupied += p.getOccupiedPlaces();
-            available += p.getAvailablePlaces();   // utilise le champ DTO authoritative
+            available += p.getAvailablePlaces();
+            offline += ParkingBoard.online(p) ? 0 : 1;
         }
-        parkingsCard.setValue(String.valueOf(parkings.size()));
-        totalCard.setValue(String.valueOf(total));
-        freeCard.setValue(String.valueOf(available));
-        rateCard.setValue(total == 0 ? "-" : String.format("%.0f%%", occupied * 100.0 / total));
+        if (parkings.isEmpty()) {
+            headline.setText("Aucune place à afficher");
+            summary.setText(filtering() ? "Aucun parking ne correspond aux filtres." : "Aucun parking suivi.");
+            return;
+        }
+        headline.setText(Labels.count(available, "place libre", "places libres") + " sur " + total);
+        summary.setText(Labels.count(parkings.size(), "parking", "parkings")
+                + (filtering() ? " selon vos filtres" : "")
+                + (offline == 0 ? "" : ", dont " + offline + " hors ligne")
+                + ", " + (total == 0 ? "" : Labels.percent((double) occupied / total) + " d'occupation"));
     }
 
     private void updateDetail() {
-        ParkingStatusDto p = selectedParking();
-        if (p == null) {
-            detailLabel.setForeground(Theme.MUTED);
-            detailLabel.setText("<html><i>Selectionnez un parking dans le tableau pour afficher son detail.</i></html>");
-        } else {
-            detailLabel.setForeground(Theme.TEXT);
-            String agentColor = "ONLINE".equals(p.getAgentStatus()) ? "#1B7F4B" : "#C62828";
-            int rate = (int) Math.round(p.getOccupancyRate() * 100);
-            String rateColor = rate >= 80 ? "#C62828" : rate >= 50 ? "#B26A00" : "#1B7F4B";
-            detailLabel.setText(String.format(
-                    "<html>"
-                    + "<b style='font-size:13px;color:#0F4C81;'>%s — %s</b><br>"
-                    + "<span style='color:#5B6770;'>%s</span><br><br>"
-                    + "<table cellspacing='8'>"
-                    + "<tr><td><b>Places totales</b></td><td>%d</td>"
-                    + "    <td><b>Occupees</b></td><td>%d</td></tr>"
-                    + "<tr><td><b>Reservees</b></td><td>%d</td>"
-                    + "    <td><b>Disponibles</b></td><td>%d</td></tr>"
-                    + "<tr><td><b>Taux d'occupation</b></td>"
-                    + "    <td><b><span style='color:%s;'>%d%%</span></b></td>"
-                    + "    <td><b>Agent</b></td>"
-                    + "    <td><b><span style='color:%s;'>%s</span></b></td></tr>"
-                    + "<tr><td><b>Dernier message</b></td><td colspan='3'>%s</td></tr>"
-                    + "</table>"
-                    + "</html>",
-                    p.getParkingId(), p.getName(), p.getCity(),
-                    p.getTotalPlaces(), p.getOccupiedPlaces(),
-                    p.getReservedPlaces(), p.getAvailablePlaces(),
-                    rateColor, rate,
-                    agentColor, p.getAgentStatus(),
-                    p.getLastSeen()));
+        detail.show(board.selected());
+    }
+
+    /** Volet de droite: les chiffres exacts du parking selectionne et la reservation. */
+    private final class Detail extends JPanel {
+
+        private final JLabel name = Theme.title(" ");
+        private final JLabel place = Theme.soft(" ");
+        private final Stack notices = new Stack();
+        private final JLabel free = value();
+        private final JLabel reserved = value();
+        private final JLabel occupied = value();
+        private final JLabel total = value();
+        private final JLabel rate = value();
+        private final JLabel lastSeen = value();
+        private final Stack content = new Stack();
+
+        Detail() {
+            super(new BorderLayout());
+            setPreferredSize(new Dimension(Theme.DETAIL_WIDTH, 0));
+            content.append(name, 4);
+            content.append(place, 2);
+            content.append(notices, 0);
+            // Les actions precedent les chiffres: elles restent visibles dans une petite fenetre.
+            JButton reserve = Theme.button("Réserver une place", Theme.Kind.PRIMARY);
+            JButton choose = Theme.button("Choisir une place précise", Theme.Kind.SECONDARY);
+            reserve.addActionListener(e -> reserveSelected());
+            choose.addActionListener(e -> choosePlace.accept(board.selected().getParkingId()));
+            content.append(reserve, 18);
+            content.append(choose, 10);
+            content.append(fact("Libres", Bay.FREE.icon(), free), 16);
+            content.append(fact("Réservées", Bay.RESERVED.icon(), reserved), 0);
+            content.append(fact("Occupées", Bay.OCCUPIED.icon(), occupied), 0);
+            content.append(fact("Total", null, total), 0);
+            content.append(fact("Taux d'occupation", null, rate), 0);
+            content.append(fact("Dernier message", null, lastSeen), 0);
+            JScrollPane scroll = Theme.scroll(content);
+            scroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            add(scroll, BorderLayout.CENTER);
+            content.setVisible(false);
         }
-        updateReserveState(p);
-    }
 
-    private void updateReserveState(ParkingStatusDto p) {
-        reserveHint.setText(p == null
-                ? "Astuce: double-cliquez sur un parking pour reserver une place."
-                : String.format("Selection: %s — %d place(s) disponible(s). Double-cliquez pour reserver.",
-                p.getParkingId(), p.getAvailablePlaces()));
-    }
+        private static JLabel value() {
+            return Theme.label(" ", Theme.semibold(15), Theme.INK);
+        }
 
-    private void rebuildAlerts() {
-        alertModel.clear();
-        List<AlertDto> alerts = model.getAlerts();
-        if (alerts.isEmpty()) {
-            alertModel.addElement("Aucune alerte active. Le systeme fonctionne normalement.");
-        } else {
-            for (AlertDto a : alerts) {
-                alertModel.addElement(String.format("[%s] %s — %s (%s)",
-                        a.getAlertType(), a.getParkingId(), a.getMessage(), a.getTimestamp()));
+        private static JPanel fact(String label, Icon icon, JLabel value) {
+            JPanel row = new JPanel(new BorderLayout());
+            JLabel l = Theme.soft(label);
+            l.setIcon(icon);
+            l.setIconTextGap(10);
+            row.add(l, BorderLayout.WEST);
+            row.add(value, BorderLayout.EAST);
+            row.setBorder(BorderFactory.createCompoundBorder(Theme.ruleBelow(), Theme.pad(9, 0, 8, 0)));
+            return row;
+        }
+
+        void show(ParkingStatusDto p) {
+            content.setVisible(p != null);
+            if (p == null) {
+                return;
             }
-        }
-    }
+            name.setText(p.getName());
+            name.setToolTipText(p.getName());
+            place.setText(p.getCity() + " (" + p.getParkingId() + ")");
+            free.setText(String.valueOf(p.getAvailablePlaces()));
+            reserved.setText(String.valueOf(p.getReservedPlaces()));
+            occupied.setText(String.valueOf(p.getOccupiedPlaces()));
+            total.setText(String.valueOf(p.getTotalPlaces()));
+            rate.setText(Labels.percent(p.getOccupancyRate()));
+            lastSeen.setText(Labels.time(p.getLastSeen()));
 
-    /** Cellule "Agent": pastille texte coloree selon l'etat en ligne. */
-    private static final class AgentStatusRenderer extends Theme.StripeRenderer {
-        @Override
-        public Component getTableCellRendererComponent(JTable t, Object value, boolean sel, boolean focus,
-                                                       int row, int col) {
-            Component c = super.getTableCellRendererComponent(t, value, sel, focus, row, col);
-            boolean online = "ONLINE".equals(value);
-            setText(online ? "\u25CF En ligne" : "\u25CF Hors ligne");
-            setForeground(online ? Theme.ACCENT : Theme.DANGER);
-            return c;
-        }
-    }
-
-    /** Ligne d'alerte coloree selon la gravite du type. */
-    private static final class AlertRenderer extends javax.swing.DefaultListCellRenderer {
-        @Override
-        public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
-                                                      boolean sel, boolean focus) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, sel, focus);
-            String text = String.valueOf(value);
-            label.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-            if (text.startsWith("Aucune")) {
-                label.setForeground(Theme.MUTED);
-            } else {
-                boolean serious = text.contains("AGENT_OFFLINE") || text.contains("PARKING_FULL")
-                        || text.contains("ANOMALY");
-                label.setForeground(serious ? Theme.DANGER : Theme.WARNING);
-                label.setFont(label.getFont().deriveFont(Font.BOLD, serious ? 12f : 12f));
+            notices.removeAll();
+            for (AlertDto a : model.getAlerts()) {
+                if (p.getParkingId().equals(a.getParkingId())) {
+                    notices.append(notice(a), 10);
+                }
             }
-            return label;
+            revalidate();
+        }
+
+        private static JPanel notice(AlertDto a) {
+            JPanel row = new JPanel(new BorderLayout(10, 0));
+            JLabel sign = new JLabel(AlertList.icon(a, 20));
+            sign.setVerticalAlignment(JLabel.TOP);
+            Color ink = "OCCUPANCY_THRESHOLD".equals(a.getAlertType()) ? Theme.INK : Theme.FULL;
+            row.add(sign, BorderLayout.WEST);
+            row.add(new Paragraph(Labels.alert(a.getAlertType()), Theme.DETAIL_WIDTH - 40,
+                    Theme.semibold(14), ink), BorderLayout.CENTER);
+            row.getAccessibleContext().setAccessibleDescription(a.getMessage());
+            return row;
+        }
+    }
+
+    /** Le panneau prend la hauteur de ses lignes; les alertes occupent ce qui reste. */
+    private final class BoardOverAlerts extends JPanel {
+
+        private static final int GAP = 22;
+        private static final int TITLE = 24;
+
+        BoardOverAlerts() {
+            super(null);
+            add(board);
+            add(alertsTitle);
+            add(alertScroll);
+        }
+
+        @Override
+        public void doLayout() {
+            int w = getWidth();
+            int h = getHeight();
+            int wanted = board.getPreferredSize().height;
+            // Deux alertes visibles si possible; une seule quand le panneau manque de place.
+            int shown = Math.min(2, model.getAlerts().size());
+            if (shown == 2 && wanted > h - below(2)) {
+                shown = 1;
+            }
+            int boardHeight = Math.min(wanted, Math.max(board.getMinimumSize().height, h - below(shown)));
+            board.setBounds(0, 0, w, boardHeight);
+            int y = boardHeight + GAP;
+            alertsTitle.setBounds(0, y, w, TITLE);
+            y += TITLE + 6;
+            alertScroll.setBounds(0, y, w, Math.max(0, h - y));
+        }
+
+        private static int below(int alerts) {
+            return GAP + TITLE + (alerts == 0 ? 0 : 6 + alerts * AlertList.ROW_HEIGHT);
         }
     }
 }

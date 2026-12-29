@@ -236,6 +236,41 @@ class ClientControllerTest {
     }
 
     @Test
+    void filtreSansTexteTransmisAuServeur() throws Exception {
+        // Regression: seule la presence d'un texte declenchait la recherche; filtrer
+        // par ville ou par disponibilite seule renvoyait la liste complete.
+        FakeService service = new FakeService();
+        ClientModel model = new ClientModel();
+        ClientController controller = new ClientController(model, service);
+        controller.login("admin", "admin123".toCharArray());
+
+        controller.search("", "Rabat", false);
+        retryInvoke(10000, () -> { }, () -> service.calls.contains("search:null/Rabat/false"));
+
+        controller.search("", "", true);
+        retryInvoke(10000, () -> { }, () -> service.calls.contains("search:null/null/true"));
+    }
+
+    @Test
+    void refusDuServeurNEstPasUnePanneDeLiaison() throws Exception {
+        FakeService service = new FakeService();
+        ClientModel model = new ClientModel();
+        ClientController controller = new ClientController(model, service);
+        controller.login("user1", "user123".toCharArray());
+        retryInvoke(10000, () -> { }, () -> model.getParkings().size() == 1);
+
+        AtomicBoolean wasDisconnected = new AtomicBoolean();
+        model.addListener(() -> wasDisconnected.compareAndSet(false, !model.isConnectionOk()));
+        service.refuseReserve = true;
+        CountDownLatch failed = new CountDownLatch(1);
+        controller.setActionNotifier((ok, msg) -> failed.countDown());
+        controller.reserve("PARKING_01");
+        assertTrue(failed.await(10, TimeUnit.SECONDS));
+        javax.swing.SwingUtilities.invokeAndWait(() -> { });
+        assertFalse(wasDisconnected.get());
+    }
+
+    @Test
     void actionsDeReservationInformentLEnvoiDErreurs() throws Exception {
         FakeService service = new FakeService();
         ClientModel model = new ClientModel();

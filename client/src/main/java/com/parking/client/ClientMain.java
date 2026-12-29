@@ -5,7 +5,7 @@ import com.parking.client.model.ClientModel;
 import com.parking.client.view.ConnectionDialog;
 import com.parking.client.view.LoginDialog;
 import com.parking.client.view.MainFrame;
-import com.parking.client.view.Theme;
+import com.parking.client.view.ui.Theme;
 
 /**
  * Point d'entree de l'interface Desktop Swing (MVC + RMI).

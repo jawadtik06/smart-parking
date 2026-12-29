@@ -29,25 +29,25 @@ public final class UserMessage {
     /** Message court, en francais, adapte a la cause reelle de l'echec. */
     public static String describe(Throwable e) {
         if (hasCause(e, UnknownHostException.class)) {
-            return "Adresse du serveur inconnue: verifiez le nom d'hote saisi.";
+            return "Adresse du serveur inconnue\u00A0: vérifiez le nom d'hôte saisi.";
         }
         if (hasCause(e, SocketTimeoutException.class)) {
-            return "Le serveur n'a pas repondu dans le delai imparti. Reessayez.";
+            return "Le serveur n'a pas répondu dans le délai imparti. Réessayez.";
         }
         if (hasCause(e, ConnectException.class, ConnectIOException.class,
                 java.net.ConnectException.class, NoSuchObjectException.class,
                 NotBoundException.class, StubNotFoundException.class)) {
-            return "Serveur central injoignable: verifiez qu'il est demarre "
-                    + "et que l'hote et le port RMI sont corrects.";
+            return "Serveur central injoignable\u00A0: vérifiez qu'il est démarré "
+                    + "et que l'adresse et le port RMI sont corrects.";
         }
         if (hasCause(e, SocketException.class, RemoteException.class)) {
-            return "Communication interrompue avec le serveur (reseau coupe ou serveur redemarre).";
+            return "Communication interrompue avec le serveur (réseau coupé ou serveur redémarré).";
         }
         if (e instanceof ParkingServiceException) {
             String m = e.getMessage();
-            return m == null || m.isBlank() ? "Operation refusee par le serveur." : m;
+            return m == null || m.isBlank() ? "Opération refusée par le serveur." : m;
         }
-        return "Une erreur inattendue est survenue. Le detail technique est consigne dans la console.";
+        return "Une erreur inattendue est survenue. Le détail technique est consigné dans la console.";
     }
 
     /** Vrai si l'echec vient du transport/reseau et non d'un refus fonctionnel. */
